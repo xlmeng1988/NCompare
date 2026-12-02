@@ -112,9 +112,12 @@ spk/
     │   ├── PkgIcon.png     # 72x72 图标
     │   └── PkgIcon_256.png # 256x256 图标
     ├── scripts/
+    │   ├── preinst
     │   ├── postinst
     │   ├── preuninst
     │   ├── postuninst
+    │   ├── preupgrade
+    │   ├── postupgrade
     │   └── start-stop-status
     └── pkg/
         └── bin/
@@ -123,3 +126,5 @@ spk/
 ```
 
 构建时 `web/` 和 `spk/src/pkg/bin/` 会被收集成 `package.tgz` 里的 `web/` 与 `bin/`，源码目录不产生中间文件。
+
+注意：DSM 的升级路径会调用 `scripts/` 下的 `preinst`、`preupgrade`、`postupgrade` 等脚本。即使没有额外逻辑也要保留这些空脚本，否则在已安装旧版的情况下覆盖安装可能报「套件文件格式不正确」。

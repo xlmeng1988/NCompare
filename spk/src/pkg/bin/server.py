@@ -135,7 +135,7 @@ def api_sys(params):
     platform = "synology" if os.path.exists("/etc/synoinfo.conf") else "generic"
     return ok({
         "product": "NCompare",
-        "version": "1.1.0",
+        "version": "1.1.1",
         "platform": platform,
         "roots": roots,
         "max_text_bytes": max_text_bytes(),
