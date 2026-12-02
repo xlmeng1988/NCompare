@@ -13,10 +13,12 @@ DSM 7 对包的要求：
   * INFO 必须是第一个成员
   * INFO 里必须有 checksum="<package.tgz 的 md5>"
   * package.tgz 是安装到 target/ 的内容
+  * 输出文件名取 INFO 里的 version/arch：NCompare_<version>_<arch>.spk
 """
 
 import hashlib
 import os
+import re
 import shutil
 import tarfile
 import tempfile
@@ -25,7 +27,6 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(ROOT)
 SRC = os.path.join(ROOT, "src")
 WEB_SRC = os.path.join(TOP, "web")
-OUT = os.path.join(TOP, "NCompare_1.1.0-0006_x86_64.spk")
 
 SKIP_NAMES = {".DS_Store", "__MACOSX"}
 
@@ -72,10 +73,21 @@ def build_package_tgz(dest, stage):
             add(t, os.path.join(stage, entry), entry)
 
 
-def render_info(package_tgz):
+def load_info():
     text = open(os.path.join(SRC, "INFO"), encoding="utf-8").read()
     if "__CHECKSUM__" not in text:
         raise SystemExit('src/INFO 缺少 checksum="__CHECKSUM__" 占位')
+    return text
+
+
+def info_field(text, key):
+    match = re.search(r'^%s="([^"]*)"' % re.escape(key), text, re.MULTILINE)
+    if not match:
+        raise SystemExit("src/INFO 缺少 %s 字段" % key)
+    return match.group(1)
+
+
+def render_info(text, package_tgz):
     return text.replace("__CHECKSUM__", md5_of(package_tgz))
 
 
@@ -97,17 +109,23 @@ def build_spk(info_text, package_tgz, out):
 
 
 def main():
+    info_text = load_info()
+    out = os.path.join(TOP, "NCompare_%s_%s.spk" % (
+        info_field(info_text, "version"),
+        info_field(info_text, "arch"),
+    ))
+
     with tempfile.TemporaryDirectory(prefix="ncbuild") as tmp:
         stage = os.path.join(tmp, "stage")
         package = os.path.join(tmp, "package.tgz")
         stage_payload(stage)
         build_package_tgz(package, stage)
-        build_spk(render_info(package), package, OUT)
+        build_spk(render_info(info_text, package), package, out)
 
         # 自检：外层是未压缩 tar、INFO 是第一项、checksum 与包内 package.tgz 一致
-        with open(OUT, "rb") as f:
+        with open(out, "rb") as f:
             assert f.read(2) != b"\x1f\x8b", "外层 SPK 不能是 gzip"
-        with tarfile.open(OUT, "r:") as t:
+        with tarfile.open(out, "r:") as t:
             members = t.getmembers()
             assert members[0].name == "INFO", "INFO 不是第一个条目"
             assert not any(m.pax_headers for m in members), "存在 PAX 扩展头"
@@ -120,7 +138,7 @@ def main():
         actual = md5_of(fitted)
         assert checksum == actual, "checksum 不匹配: %s vs %s" % (checksum, actual)
 
-    print("built:", OUT, os.path.getsize(OUT), "bytes")
+    print("built:", out, os.path.getsize(out), "bytes")
     print("checksum:", checksum)
     return 0
 

@@ -4,7 +4,7 @@
 
 当前定位：**NAS 文件比较工具（仅群晖 DSM 7）**，其他品牌 NAS 后续支持。
 
-- 套件文件：`NCompare_1.1.0-0006_x86_64.spk`（构建产物，不入库；执行 `sh spk/build.sh` 生成）
+- 套件文件：`NCompare_<version>_<arch>.spk`（构建产物，不入库；执行 `sh spk/build.sh` 生成，文件名取自 `spk/src/INFO` 的 `version` / `arch`）
 - 页面源文件：`web/index.html`（单文件应用，浏览器直接打开即可本地使用）
 - 构建脚本：`spk/build.sh`（改了页面或服务端后执行 `sh spk/build.sh` 重新打包）
 
@@ -23,11 +23,11 @@
 
 ## 安装
 
-1. DSM → 套件中心 → 右上角「手动安装」→ 选择 `NCompare_1.1.0-0006_x86_64.spk`。
+1. DSM → 套件中心 → 右上角「手动安装」→ 选择刚构建生成的 `NCompare_*.spk`。
 2. 安装时会出现「第三方 / 未经验证」的警告，确认继续即可。DSM 7 已移除「信任级别 / 任何发行者」设置，找不到该选项是正常的。
 3. 安装完成后在套件中心点「打开」，或直接访问 `http://<NAS 地址>:8899/index.html`。
 
-升级安装覆盖旧版时，DSM 会自动停旧服务、装新版本；版本号需比已装版本大（`1.1.0-0006` > `1.0.0-0001`）。
+升级安装覆盖旧版时，DSM 会自动停旧服务、装新版本；版本号需比已装版本大——发版前先修改 `spk/src/INFO` 的 `version`，再重新构建。
 
 ## 运行方式
 
@@ -61,7 +61,7 @@
 ## 构建与校验
 
 ```sh
-sh spk/build.sh            # 生成根目录下的 .spk（版本号在 spk/src/INFO）
+sh spk/build.sh            # 生成根目录下的 NCompare_<version>_<arch>.spk
 python3 spk/verify_spk.py  # 只读校验：INFO 首项、ustar、checksum、内层包
 ```
 
