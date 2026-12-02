@@ -1,0 +1,9 @@
+# macOS 系统文件
+.DS_Store
+
+# 构建中间产物（由 build.sh 从 NCompare.html 同步生成）
+spk/src/package.tgz
+spk/src/pkg/web/index.html
+
+# 打包输出（可通过 sh spk/build.sh 重新生成）
+*.spk

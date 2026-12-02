@@ -1,0 +1,8 @@
+#!/bin/sh
+# 安装后初始化运行目录
+PKG_NAME="${SYNOPKG_PKGNAME:-ncompare}"
+VAR="${SYNOPKG_PKGVAR:-/var/packages/${PKG_NAME}/var}"
+mkdir -p "$VAR" 2>/dev/null
+chmod +x "$SYNOPKG_PKGDEST/bin/server.py" 2>/dev/null
+chmod +x "$SYNOPKG_PKGDEST/bin/serve-nc.sh" 2>/dev/null
+exit 0

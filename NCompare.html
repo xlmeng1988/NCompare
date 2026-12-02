@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NCompare · 文件比较</title>
+<style>
+:root{
+  --bg:#0b1015;
+  --panel:#111821;
+  --panel-2:#151d27;
+  --line:#22303f;
+  --line-soft:#1a2431;
+  --text:#dae4ee;
+  --muted:#7b8ea3;
+  --dim:#54677c;
+  --accent:#4c9aff;
+  --add:#46b45c;
+  --del:#ef5b53;
+  --add-bg:rgba(70,180,92,.10);
+  --del-bg:rgba(239,91,83,.10);
+  --add-hl:rgba(70,180,92,.32);
+  --del-hl:rgba(239,91,83,.32);
+  --mono:"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+  font-size:13px;
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+.app{display:flex;flex-direction:column;height:100vh}
+
+/* ---------- 顶栏 ---------- */
+.hdr{
+  position:sticky;top:0;z-index:10;
+  flex:0 0 auto;
+  display:flex;align-items:center;gap:16px;
+  height:58px;padding:0 18px;
+  background:linear-gradient(180deg,#121a24,#0f1620);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:center;gap:10px;flex:0 0 auto;user-select:none}
+.logo{
+  width:28px;height:28px;border-radius:7px;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(140deg,#2f7fd4,#1b4f8a);
+  color:#fff;font-size:15px;font-weight:700;
+  box-shadow:0 0 0 1px rgba(255,255,255,.08) inset;
+}
+.brand-txt{display:flex;flex-direction:column;line-height:1.15}
+.brand-txt .t1{font-size:14px;font-weight:600;letter-spacing:.2px}
+.brand-txt .t2{font-size:9.5px;color:var(--dim);letter-spacing:2px;font-family:var(--mono)}
+
+.controls{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:nowrap}
+.seg{display:flex;background:#0d141c;border:1px solid var(--line);border-radius:8px;padding:2px}
+.seg-btn{
+  border:0;background:transparent;color:var(--muted);
+  font-size:12px;padding:5px 12px;border-radius:6px;cursor:pointer;
+  font-family:inherit;transition:.15s;
+}
+.seg-btn:hover{color:var(--text)}
+.seg-btn.active{background:#243447;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.chip-toggle{
+  display:flex;align-items:center;gap:6px;
+  height:28px;padding:0 11px;border-radius:8px;
+  border:1px solid var(--line);background:#0d141c;
+  color:var(--muted);font-size:12px;cursor:pointer;user-select:none;transition:.15s;
+}
+.chip-toggle:hover{border-color:#2e445c;color:var(--text)}
+.chip-toggle input{display:none}
+.chip-toggle.on{background:rgba(76,154,255,.14);border-color:rgba(76,154,255,.5);color:#9cc7ff}
+.dot-ind{width:6px;height:6px;border-radius:50%;background:#3a4b5e;transition:.15s}
+.chip-toggle.on .dot-ind{background:var(--accent);box-shadow:0 0 6px rgba(76,154,255,.8)}
+.sel{
+  height:28px;border-radius:8px;border:1px solid var(--line);
+  background:#0d141c;color:var(--muted);font-size:12px;padding:0 8px;
+  font-family:inherit;cursor:pointer;outline:none;
+}
+.btn{
+  height:28px;padding:0 13px;border-radius:8px;cursor:pointer;
+  border:1px solid var(--line);background:#0d141c;color:var(--muted);
+  font-size:12px;font-family:inherit;transition:.15s;white-space:nowrap;
+}
+.btn:hover:not(:disabled){border-color:#2e445c;color:var(--text)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary{background:rgba(76,154,255,.16);border-color:rgba(76,154,255,.45);color:#a8cdff}
+
+/* ---------- 空状态 ---------- */
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+.empty{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:18px;padding:32px;position:relative;
+}
+.empty::before{
+  content:"";position:absolute;inset:0;
+  background:radial-gradient(circle at 50% 42%,rgba(47,127,212,.10),transparent 62%);
+  pointer-events:none;
+}
+.dz-row{display:flex;align-items:center;gap:26px;position:relative}
+.dz{
+  width:330px;height:196px;border-radius:14px;
+  border:1.5px dashed #2a3b4e;background:rgba(18,26,36,.7);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;
+  cursor:pointer;transition:.18s;text-align:center;padding:16px;
+}
+.dz:hover{border-color:var(--accent);background:rgba(76,154,255,.07);transform:translateY(-2px)}
+.dz.drag{border-color:var(--accent);background:rgba(76,154,255,.13);box-shadow:0 0 0 4px rgba(76,154,255,.10)}
+.dz-icon{opacity:.85;margin-bottom:2px}
+.dz-title{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:20px;height:20px;border-radius:6px;font-size:11px;font-weight:700;font-family:var(--mono);
+}
+.badge.a{background:rgba(239,91,83,.16);color:#ff8f88;border:1px solid rgba(239,91,83,.35)}
+.badge.b{background:rgba(70,180,92,.16);color:#7cd68c;border:1px solid rgba(70,180,92,.35)}
+.dz-sub{font-size:12px;color:var(--dim)}
+.dz-sub b{color:var(--muted);font-weight:500}
+.vs{
+  font-family:var(--mono);font-size:12px;letter-spacing:1px;color:var(--dim);
+  width:38px;height:38px;border-radius:50%;border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;background:#0d141c;
+}
+.hint{font-size:11.5px;color:#4e6074;position:relative;display:flex;align-items:center;gap:6px}
+.hint .sep{color:#2b3a4a}
+
+/* ---------- diff 视图 ---------- */
+.diffwrap{flex:1;min-height:0;display:flex;flex-direction:column}
+.topbar{
+  flex:0 0 auto;display:flex;align-items:center;gap:14px;
+  padding:9px 14px;border-bottom:1px solid var(--line);background:var(--panel);
+}
+.fchip{
+  display:flex;align-items:center;gap:8px;min-width:0;max-width:38%;
+  border:1px solid transparent;background:transparent;border-radius:8px;
+  padding:4px 9px;cursor:pointer;color:var(--text);font-family:inherit;
+  transition:.15s;text-align:left;
+}
+.fchip:hover{background:#18222e;border-color:var(--line)}
+.fchip .fname{
+  font-family:var(--mono);font-size:12px;color:#c9d6e3;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;
+}
+.fchip .fmeta{font-size:11px;color:var(--dim);white-space:nowrap}
+.fchip.right{margin-left:auto}
+.summary{
+  display:flex;align-items:center;gap:10px;margin:0 auto;
+  font-family:var(--mono);font-size:11.5px;white-space:nowrap;
+}
+.stat{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-weight:600}
+.stat.add{color:#7cd68c;background:rgba(70,180,92,.12)}
+.stat.del{color:#ff8f88;background:rgba(239,91,83,.12)}
+.stat.mut{color:var(--dim);font-weight:400}
+.stat.same{color:#6f8ba3}
+.banner{font-size:12px;color:#7cd68c;background:rgba(70,180,92,.10);padding:2px 10px;border-radius:6px}
+
+.scroll{flex:1;min-height:0;overflow:auto;background:#0b1015;position:relative}
+.rows{min-width:100%;padding-bottom:40px}
+
+/* 并排 */
+.srow{
+  display:grid;
+  grid-template-columns:56px minmax(max-content,1fr) 56px minmax(max-content,1fr);
+  min-width:100%;
+  line-height:20px;
+}
+.srow .ln{
+  text-align:right;padding:0 9px 0 4px;
+  color:#455a70;font-family:var(--mono);font-size:11px;
+  background:#0c1218;border-right:1px solid var(--line-soft);
+  user-select:none;
+}
+.srow .cell{
+  padding:0 10px;min-height:20px;overflow:hidden;
+  border-right:1px solid var(--line-soft);
+}
+.srow .code{
+  font-family:var(--mono);font-size:12.5px;white-space:pre;
+  display:block;min-height:20px;
+  color:#c3d0dd;
+  tab-size:4;
+}
+.srow .cell.eq{background:#0d141b}
+.srow .cell.del{background:var(--del-bg)}
+.srow .cell.add{background:var(--add-bg)}
+.srow .cell.empty{background:repeating-linear-gradient(135deg,#0c1218,#0c1218 5px,#0e151d 5px,#0e151d 10px)}
+.srow .ln.del{background:rgba(239,91,83,.09);color:#b06a67}
+.srow .ln.add{background:rgba(70,180,92,.09);color:#6ea97b}
+.srow .mx.del{background:var(--del-hl);border-radius:2px}
+.srow .mx.add{background:var(--add-hl);border-radius:2px}
+
+/* 统一 */
+.urow{
+  display:grid;
+  grid-template-columns:52px 52px 24px minmax(max-content,1fr);
+  min-width:100%;
+  line-height:20px;
+}
+.urow .ln{
+  text-align:right;padding:0 8px 0 4px;
+  color:#455a70;font-family:var(--mono);font-size:11px;
+  background:#0c1218;border-right:1px solid var(--line-soft);user-select:none;
+}
+.urow .ln.b{border-right:1px solid var(--line)}
+.urow .mk{
+  text-align:center;font-family:var(--mono);font-size:12px;
+  color:var(--dim);user-select:none;background:#0c1218;border-right:1px solid var(--line-soft);
+}
+.urow .ucell{padding:0 10px;min-height:20px}
+.urow .ucell .code{
+  font-family:var(--mono);font-size:12.5px;white-space:pre;display:block;min-height:20px;
+  color:#c3d0dd;tab-size:4;
+}
+.urow.eq{background:#0d141b}
+.urow.del{background:var(--del-bg)}
+.urow.add{background:var(--add-bg)}
+.urow.del .ln,.urow.del .mk{background:rgba(239,91,83,.09);color:#b06a67}
+.urow.add .ln,.urow.add .mk{background:rgba(70,180,92,.09);color:#6ea97b}
+.urow .mx.del{background:var(--del-hl);border-radius:2px}
+.urow .mx.add{background:var(--add-hl);border-radius:2px}
+
+/* 折叠条 */
+.fold-row{
+  display:flex;align-items:center;justify-content:center;height:24px;
+  background:#0f1821;border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);
+  cursor:pointer;user-select:none;
+}
+.fold-row span{
+  font-size:11px;color:#5d7d9c;padding:0 14px;font-family:var(--mono);
+  transition:.15s;
+}
+.fold-row:hover{background:#14202c}
+.fold-row:hover span{color:var(--accent)}
+.fold-row::before,.fold-row::after{
+  content:"";height:1px;width:44px;background:linear-gradient(90deg,transparent,#22303f);
+}
+.fold-row::after{background:linear-gradient(90deg,#22303f,transparent)}
+
+.empty-diff{
+  padding:60px 20px;text-align:center;color:var(--muted);font-size:13px;
+}
+.empty-diff .ok{font-size:32px;color:#46b45c;display:block;margin-bottom:10px}
+
+/* 文件读取提示 */
+.toast{
+  position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
+  background:#20303f;border:1px solid #32485e;color:#dce8f3;
+  padding:9px 16px;border-radius:9px;font-size:12px;
+  opacity:0;pointer-events:none;transition:.25s;z-index:60;
+  box-shadow:0 8px 24px rgba(0,0,0,.45);
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (max-width:1080px){
+  .brand-txt{display:none}
+  .fmeta{display:none}
+}
+@media (max-width:820px){
+  .controls{gap:6px}
+  .chip-toggle{padding:0 8px}
+  .dz{width:260px;height:170px}
+  .dz-row{gap:14px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="brand">
+      <span class="logo">N</span>
+      <span class="brand-txt">
+        <span class="t1">NCompare</span>
+        <span class="t2">TEXT DIFF</span>
+      </span>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="视图切换">
+        <button class="seg-btn active" data-view="side" type="button">并排</button>
+        <button class="seg-btn" data-view="unified" type="button">统一</button>
+      </div>
+      <label class="chip-toggle" id="tgWs"><input type="checkbox" id="optWs"><span class="dot-ind"></span><span>忽略空白</span></label>
+      <label class="chip-toggle" id="tgCase"><input type="checkbox" id="optCase"><span class="dot-ind"></span><span>忽略大小写</span></label>
+      <select id="ctxSel" class="sel" title="相同内容的折叠范围">
+        <option value="3">上下文 3 行</option>
+        <option value="5">上下文 5 行</option>
+        <option value="10">上下文 10 行</option>
+      </select>
+      <button class="btn" id="btnExport" type="button" disabled>导出 Patch</button>
+      <button class="btn" id="btnReset" type="button">重新选择</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="empty" id="emptyView">
+      <div class="dz-row">
+        <div class="dz" id="dzA" data-side="A">
+          <svg class="dz-icon" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#5f7d9b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>
+            <path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>
+          </svg>
+          <div class="dz-title"><span class="badge a">A</span><span>原始文件</span></div>
+          <div class="dz-sub">拖拽到这里，或 <b>点击选择</b></div>
+        </div>
+        <div class="vs">VS</div>
+        <div class="dz" id="dzB" data-side="B">
+          <svg class="dz-icon" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#5f7d9b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>
+            <path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/>
+          </svg>
+          <div class="dz-title"><span class="badge b">B</span><span>对比文件</span></div>
+          <div class="dz-sub">拖拽到这里，或 <b>点击选择</b></div>
+        </div>
+      </div>
+      <div class="hint">
+        <span>支持 UTF-8 / GBK / UTF-16 文本</span><span class="sep">·</span>
+        <span>文件只在本地浏览器内解析，不会上传</span>
+      </div>
+    </section>
+
+    <section class="diffwrap" id="diffView" hidden>
+      <div class="topbar">
+        <button class="fchip" id="chipA" type="button" title="更换文件 A">
+          <span class="badge a">A</span>
+          <span class="fname" id="fnameA"></span>
+          <span class="fmeta" id="fmetaA"></span>
+        </button>
+        <div class="summary" id="summary"></div>
+        <button class="fchip right" id="chipB" type="button" title="更换文件 B">
+          <span class="badge b">B</span>
+          <span class="fname" id="fnameB"></span>
+          <span class="fmeta" id="fmetaB"></span>
+        </button>
+      </div>
+      <div class="scroll" id="scroll">
+        <div class="rows" id="rows"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<input type="file" id="fileInput" hidden>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ================= 基础工具 ================= */
+  var $ = function(id){ return document.getElementById(id); };
+
+  var ESC = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, function(c){ return ESC[c]; });
+  }
+  function textHTML(s){
+    return s.length ? escapeHtml(s) : '&#8203;';
+  }
+  function fmtSize(n){
+    if(n < 1024) return n + ' B';
+    if(n < 1024*1024) return (n/1024).toFixed(1) + ' KB';
+    return (n/1024/1024).toFixed(2) + ' MB';
+  }
+  var toastTimer = null;
+  function toast(msg){
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 2600);
+  }
+
+  /* ================= 全局状态 ================= */
+  var state = {
+    A: null, B: null,
+    ops: null, rows: null, stats: null,
+    view: 'side',
+    expanded: [],
+    opts: { ignoreWs:false, ignoreCase:false, context:3 },
+    pickSide: 'A',
+    charBudget: 8e6
+  };
+
+  /* ================= 读取与解码 ================= */
+  function decodeBuffer(buf){
+    var bytes = new Uint8Array(buf);
+    if(bytes.length >= 3 && bytes[0]===0xEF && bytes[1]===0xBB && bytes[2]===0xBF){
+      return new TextDecoder('utf-8').decode(buf.slice(3));
+    }
+    if(bytes.length >= 2 && bytes[0]===0xFF && bytes[1]===0xFE){
+      return new TextDecoder('utf-16le').decode(buf.slice(2));
+    }
+    if(bytes.length >= 2 && bytes[0]===0xFE && bytes[1]===0xFF){
+      return new TextDecoder('utf-16be').decode(buf.slice(2));
+    }
+    var t = new TextDecoder('utf-8', {fatal:false}).decode(buf);
+    var bad = (t.match(/\uFFFD/g) || []).length;
+    if(bad > 0){
+      try {
+        var g = new TextDecoder('gbk', {fatal:false}).decode(buf);
+        var gbad = (g.match(/\uFFFD/g) || []).length;
+        if(gbad < bad) return g;
+      } catch(e){ /* 浏览器不支持 gbk 时忽略 */ }
+    }
+    return t;
+  }
+
+  function looksBinary(buf){
+    var bytes = new Uint8Array(buf);
+    var n = Math.min(bytes.length, 8192);
+    var nul = 0, ctrl = 0;
+    for(var i=0;i<n;i++){
+      var b = bytes[i];
+      if(b === 0) nul++;
+      else if(b < 9 || (b > 13 && b < 32 && b !== 27)) ctrl++;
+    }
+    return nul > 0 || (n > 0 && ctrl / n > 0.25);
+  }
+
+  function splitLines(text){
+    if(text === '') return [];
+    var lines = text.split(/\r\n|\r|\n/);
+    if(lines.length > 1 && lines[lines.length-1] === '') lines.pop();
+    return lines;
+  }
+
+  function loadFile(file, side){
+    if(!file) return;
+    if(file.size > 50 * 1024 * 1024){
+      toast('文件超过 50 MB，暂不支持文本比较');
+      return;
+    }
+    file.arrayBuffer().then(function(buf){
+      return fileRead(buf, file, side);
+    }).catch(function(){
+      toast('读取文件失败：' + file.name);
+    });
+  }
+
+  function fileRead(buf, file, side){
+    if(looksBinary(buf)){
+      var ok = window.confirm('「' + file.name + '」看起来是二进制文件，按文本比较可能乱码。仍然继续吗？');
+      if(!ok) return;
+    }
+    var text = decodeBuffer(buf);
+    var lines = splitLines(text);
+    var obj = {
+      name: file.name,
+      size: file.size,
+      text: text,
+      lines: lines,
+      isBinary: looksBinary(buf)
+    };
+    state[side] = obj;
+    if(state.A && state.B){
+      doCompare();
+    } else {
+      renderEmptyState();
+    }
+  }
+
+  /* ================= diff 核心 ================= */
+  function normalize(line, opts){
+    var s = line;
+    if(opts.ignoreWs) s = s.replace(/[ \t\u00a0]+/g, ' ').trim();
+    if(opts.ignoreCase) s = s.toLowerCase();
+    return s;
+  }
+
+  function lcsOps(a, b){
+    var n = a.length, m = b.length;
+    if(n === 0){ var adds = []; for(var q=0;q<m;q++) adds.push({t:'add', b:q}); return adds; }
+    if(m === 0){ var dels = []; for(var p=0;p<n;p++) dels.push({t:'del', a:p}); return dels; }
+    if(n * m > 12e6) return greedyOps(a, b);
+
+    var W = m + 1;
+    var dp = new Int32Array((n + 1) * W);
+    for(var i=n-1;i>=0;i--){
+      var base = i * W;
+      for(var j=m-1;j>=0;j--){
+        if(a[i] === b[j]) dp[base + j] = dp[base + W + j + 1] + 1;
+        else dp[base + j] = Math.max(dp[base + W + j], dp[base + j + 1]);
+      }
+    }
+    var ops = [];
+    var x = 0, y = 0;
+    while(x < n && y < m){
+      if(a[x] === b[y]){ ops.push({t:'eq', a:x, b:y}); x++; y++; }
+      else if(dp[(x+1)*W + y] >= dp[x*W + y + 1]){ ops.push({t:'del', a:x}); x++; }
+      else { ops.push({t:'add', b:y}); y++; }
+    }
+    while(x < n){ ops.push({t:'del', a:x}); x++; }
+    while(y < m){ ops.push({t:'add', b:y}); y++; }
+    return ops;
+  }
+
+  function greedyOps(a, b){
+    var ops = [];
+    var i = 0, j = 0;
+    while(i < a.length && j < b.length){
+      if(a[i] === b[j]){ ops.push({t:'eq', a:i, b:j}); i++; j++; continue; }
+      var found = false;
+      var win = 32;
+      for(var d=1; d<=win; d++){
+        if(i+d < a.length && a[i+d] === b[j]){
+          for(var k=0;k<d;k++) ops.push({t:'del', a:i+k});
+          i += d; found = true; break;
+        }
+        if(j+d < b.length && b[j+d] === a[i]){
+          for(var k2=0;k2<d;k2++) ops.push({t:'add', b:j+k2});
+          j += d; found = true; break;
+        }
+      }
+      if(!found){
+        ops.push({t:'del', a:i});
+        ops.push({t:'add', b:j});
+        i++; j++;
+      }
+    }
+    while(i < a.length){ ops.push({t:'del', a:i}); i++; }
+    while(j < b.length){ ops.push({t:'add', b:j}); j++; }
+    return ops;
+  }
+
+  function diffLines(aLines, bLines, opts){
+    var a = aLines.map(function(l){ return normalize(l, opts); });
+    var b = bLines.map(function(l){ return normalize(l, opts); });
+
+    var start = 0;
+    while(start < a.length && start < b.length && a[start] === b[start]) start++;
+    var endA = a.length, endB = b.length;
+    while(endA > start && endB > start && a[endA-1] === b[endB-1]){ endA--; endB--; }
+
+    var ops = [];
+    var i;
+    for(i=0;i<start;i++) ops.push({t:'eq', a:i, b:i});
+
+    var midA = a.slice(start, endA);
+    var midB = b.slice(start, endB);
+    var mid = lcsOps(midA, midB);
+    for(i=0;i<mid.length;i++){
+      var o = mid[i];
+      if(o.a !== undefined) o.a = o.a + start;
+      if(o.b !== undefined) o.b = o.b + start;
+      ops.push(o);
+    }
+    var rest = a.length - endA;
+    for(i=0;i<rest;i++) ops.push({t:'eq', a:endA+i, b:endB+i});
+
+    // 绑定原始文本，供渲染使用
+    for(i=0;i<ops.length;i++){
+      var op = ops[i];
+      if(op.a !== undefined) op.textA = aLines[op.a];
+      if(op.b !== undefined) op.textB = bLines[op.b];
+    }
+    return ops;
+  }
+
+  /* 判断一对删除/新增行是否"同一行的改写"，决定是否做字符级高亮 */
+  function lineSimilarity(x, y){
+    if(!x.length || !y.length) return 0;
+    var maxLen = Math.max(x.length, y.length);
+    var n = Math.min(x.length, y.length);
+    var pre = 0;
+    while(pre < n && x[pre] === y[pre]) pre++;
+    var suf = 0;
+    while(suf < n - pre && x[x.length-1-suf] === y[y.length-1-suf]) suf++;
+    return (pre + suf) / maxLen;
+  }
+
+  function opsToRows(ops){
+    var rows = [];
+    var i = 0;
+    var nodeA = function(o){ return { i:o.a, text:o.textA }; };
+    var nodeB = function(o){ return { i:o.b, text:o.textB }; };
+    while(i < ops.length){
+      if(ops[i].t === 'eq'){
+        rows.push({type:'eq', a:nodeA(ops[i]), b:nodeB(ops[i])});
+        i++;
+      } else {
+        var dels = [], adds = [];
+        while(i < ops.length && ops[i].t !== 'eq'){
+          if(ops[i].t === 'del') dels.push(ops[i]);
+          else adds.push(ops[i]);
+          i++;
+        }
+        var n = Math.max(dels.length, adds.length);
+        for(var k=0;k<n;k++){
+          var pair = (k < dels.length && k < adds.length) &&
+                     lineSimilarity(dels[k].textA, adds[k].textB) >= 0.45;
+          rows.push({
+            type:'change',
+            a: dels[k] ? nodeA(dels[k]) : null,
+            b: adds[k] ? nodeB(adds[k]) : null,
+            paired: pair
+          });
+        }
+      }
+    }
+    return rows;
+  }
+
+  /* 行内字符级 diff */
+  function charSegs(x, y){
+    if(!x.length && !y.length) return null;
+    var A = Array.from(x), B = Array.from(y);
+    var n = A.length, m = B.length;
+    if(n * m > 350000 || n > 900 || m > 900) return null;
+    var W = m + 1;
+    var dp = new Int32Array((n + 1) * W);
+    for(var i=n-1;i>=0;i--){
+      var base = i * W;
+      for(var j=m-1;j>=0;j--){
+        if(A[i] === B[j]) dp[base+j] = dp[base+W+j+1] + 1;
+        else dp[base+j] = Math.max(dp[base+W+j], dp[base+j+1]);
+      }
+    }
+    var aSeg = [], bSeg = [];
+    function push(arr, t, ch){
+      var last = arr[arr.length-1];
+      if(last && last.t === t) last.s += ch;
+      else arr.push({t:t, s:ch});
+    }
+    var x1 = 0, y1 = 0;
+    while(x1 < n && y1 < m){
+      if(A[x1] === B[y1]){ push(aSeg,'eq',A[x1]); push(bSeg,'eq',B[y1]); x1++; y1++; }
+      else if(dp[(x1+1)*W + y1] >= dp[x1*W + y1 + 1]){ push(aSeg,'x',A[x1]); x1++; }
+      else { push(bSeg,'x',B[y1]); y1++; }
+    }
+    while(x1 < n){ push(aSeg,'x',A[x1]); x1++; }
+    while(y1 < m){ push(bSeg,'x',B[y1]); y1++; }
+    return {a:aSeg, b:bSeg};
+  }
+
+  function inlineSegs(row){
+    if(row._segs !== undefined) return row._segs;
+    if(!row.a || !row.b){
+      row._segs = null;
+      return null;
+    }
+    if(state.charBudget <= 0){
+      row._segs = null;
+      return null;
+    }
+    row._segs = charSegs(row.a.text, row.b.text);
+    if(row._segs){
+      state.charBudget -= Math.max(1, row.a.text.length * row.b.text.length);
+    }
+    return row._segs;
+  }
+
+  function segHTML(segs, kind){
+    if(!segs) return '';
+    var out = '';
+    for(var i=0;i<segs.length;i++){
+      var s = segs[i];
+      if(s.t === 'eq') out += escapeHtml(s.s);
+      else out += '<span class="mx ' + kind + '">' + (s.s.length ? escapeHtml(s.s) : '') + '</span>';
+    }
+    return out;
+  }
+
+  /* ================= 比较入口 ================= */
+  function doCompare(){
+    var t0 = performance.now();
+    state.expanded = [];
+    state.charBudget = 8e6;
+    state.ops = diffLines(state.A.lines, state.B.lines, state.opts);
+    state.rows = opsToRows(state.ops);
+
+    var add = 0, del = 0, eq = 0, blocks = 0;
+    var inBlock = false;
+    for(var i=0;i<state.ops.length;i++){
+      var o = state.ops[i];
+      if(o.t === 'eq'){ eq++; inBlock = false; }
+      else {
+        if(o.t === 'add') add++; else del++;
+        if(!inBlock){ blocks++; inBlock = true; }
+      }
+    }
+    state.stats = {
+      add: add, del: del, eq: eq, blocks: blocks,
+      ms: Math.max(0, Math.round(performance.now() - t0))
+    };
+    render();
+  }
+
+  /* ================= 渲染 = ================= */
+  function renderEmptyState(){
+    $('emptyView').hidden = false;
+    $('diffView').hidden = true;
+    $('btnExport').disabled = true;
+    var a = state.A, b = state.B;
+    setDzText('dzA', a, 'A', '原始文件');
+    setDzText('dzB', b, 'B', '对比文件');
+  }
+
+  function setDzText(id, file, letter, label){
+    var dz = $(id);
+    if(file){
+      dz.innerHTML =
+        '<svg class="dz-icon" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#4c9aff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>' +
+        '</svg>' +
+        '<div class="dz-title"><span class="badge ' + (letter==='A'?'a':'b') + '">' + letter + '</span><span>' + escapeHtml(file.name) + '</span></div>' +
+        '<div class="dz-sub">' + fmtSize(file.size) + ' · ' + file.lines.length + ' 行 · 点击更换</div>';
+    }
+  }
+
+  function render(){
+    $('emptyView').hidden = true;
+    $('diffView').hidden = false;
+    $('btnExport').disabled = false;
+
+    var A = state.A, B = state.B;
+    $('fnameA').textContent = A.name;
+    $('fnameB').textContent = B.name;
+    $('fmetaA').textContent = fmtSize(A.size) + ' · ' + A.lines.length + ' 行';
+    $('fmetaB').textContent = fmtSize(B.size) + ' · ' + B.lines.length + ' 行';
+
+    var st = state.stats;
+    var sum = $('summary');
+    if(!state.rows.length || (st.add === 0 && st.del === 0)){
+      sum.innerHTML = '<span class="banner">✓ 两个文件完全一致</span><span class="stat mut">' + st.eq + ' 行 · ' + st.ms + ' ms</span>';
+    } else {
+      sum.innerHTML =
+        '<span class="stat add">+' + st.add + ' 行</span>' +
+        '<span class="stat del">−' + st.del + ' 行</span>' +
+        '<span class="stat mut">' + st.blocks + ' 处差异 · 相同 ' + st.eq + ' 行 · ' + st.ms + ' ms</span>';
+    }
+
+    var html = state.view === 'side' ? renderSide() : renderUnified();
+    $('rows').innerHTML = html || '<div class="empty-diff">没有可显示的内容</div>';
+    $('scroll').scrollTop = 0;
+  }
+
+  function foldBar(key, count){
+    return '<div class="fold-row" data-fold="' + key + '"><span>展开 ' + count + ' 行相同内容</span></div>';
+  }
+
+  /* 遍历 rows，自动折叠相同段 */
+  function walkRows(onEq, onChange){
+    var rows = state.rows;
+    var ctx = state.opts.context;
+    var idx = 0;
+    while(idx < rows.length){
+      if(rows[idx].type === 'eq'){
+        var end = idx;
+        while(end < rows.length && rows[end].type === 'eq') end++;
+        var len = end - idx;
+        var key = 'e' + idx;
+        var expanded = state.expanded.indexOf(key) >= 0;
+        if(!expanded && len > ctx * 2 + 1){
+          for(var k=idx;k<idx+ctx;k++) onEq(rows[k]);
+          onEq({type:'fold', key:key, count:len - ctx*2});
+          for(var k2=end-ctx;k2<end;k2++) onEq(rows[k2]);
+        } else {
+          for(var k3=idx;k3<end;k3++) onEq(rows[k3]);
+        }
+        idx = end;
+      } else {
+        onChange(rows[idx]);
+        idx++;
+      }
+    }
+  }
+
+  /* ---- 并排 ---- */
+  function renderSide(){
+    var out = [];
+    walkRows(function(r){
+      if(r.type === 'fold'){ out.push(foldBar(r.key, r.count)); return; }
+      var a = r.a, b = r.b;
+      out.push(
+        '<div class="srow">' +
+          '<div class="ln">' + (a.i + 1) + '</div>' +
+          '<div class="cell eq"><span class="code">' + textHTML(a.text) + '</span></div>' +
+          '<div class="ln">' + (b.i + 1) + '</div>' +
+          '<div class="cell eq"><span class="code">' + textHTML(b.text) + '</span></div>' +
+        '</div>'
+      );
+    }, function(r){
+      var a = r.a, b = r.b;
+      var segs = r.paired ? inlineSegs(r) : null;
+      var leftHtml = '', rightHtml = '';
+      if(a) leftHtml = segs ? segHTML(segs.a, 'del') : textHTML(a.text);
+      if(b) rightHtml = segs ? segHTML(segs.b, 'add') : textHTML(b.text);
+      out.push(
+        '<div class="srow">' +
+          '<div class="ln ' + (a?'del':'') + '">' + (a ? a.i + 1 : '') + '</div>' +
+          '<div class="cell ' + (a?'del':'empty') + '">' + (a ? '<span class="code">' + leftHtml + '</span>' : '') + '</div>' +
+          '<div class="ln ' + (b?'add':'') + '">' + (b ? b.i + 1 : '') + '</div>' +
+          '<div class="cell ' + (b?'add':'empty') + '">' + (b ? '<span class="code">' + rightHtml + '</span>' : '') + '</div>' +
+        '</div>'
+      );
+    });
+    return out.join('');
+  }
+
+  /* ---- 统一 ---- */
+  function renderUnified(){
+    var out = [];
+    walkRows(function(r){
+      if(r.type === 'fold'){ out.push(foldBar(r.key, r.count)); return; }
+      var a = r.a, b = r.b;
+      out.push(
+        '<div class="urow eq">' +
+          '<div class="ln">' + (a.i + 1) + '</div>' +
+          '<div class="ln b">' + (b.i + 1) + '</div>' +
+          '<div class="mk"></div>' +
+          '<div class="ucell"><span class="code">' + textHTML(a.text) + '</span></div>' +
+        '</div>'
+      );
+    }, function(r){
+      var a = r.a, b = r.b;
+      var all = r.paired ? inlineSegs(r) : null;
+      if(a){
+        out.push(
+          '<div class="urow del">' +
+            '<div class="ln">' + (a.i + 1) + '</div>' +
+            '<div class="ln b"></div>' +
+            '<div class="mk">−</div>' +
+            '<div class="ucell"><span class="code">' + (all ? segHTML(all.a, 'del') : textHTML(a.text)) + '</span></div>' +
+          '</div>'
+        );
+      }
+      if(b){
+        out.push(
+          '<div class="urow add">' +
+            '<div class="ln"></div>' +
+            '<div class="ln b">' + (b.i + 1) + '</div>' +
+            '<div class="mk">+</div>' +
+            '<div class="ucell"><span class="code">' + (all ? segHTML(all.b, 'add') : textHTML(b.text)) + '</span></div>' +
+          '</div>'
+        );
+      }
+    });
+    return out.join('');
+  }
+
+  /* ================= 导出 unified patch ================= */
+  function buildPatch(){
+    var ops = state.ops;
+    if(!ops) return '';
+    var ctx = state.opts.context;
+    var changeIdx = [];
+    for(var i=0;i<ops.length;i++){ if(ops[i].t !== 'eq') changeIdx.push(i); }
+    if(!changeIdx.length) return '';
+
+    var groups = [];
+    var s = changeIdx[0], e = changeIdx[0];
+    for(var k=1;k<changeIdx.length;k++){
+      var cur = changeIdx[k];
+      if(cur - e - 1 <= 2 * ctx){ e = cur; }
+      else { groups.push([s,e]); s = cur; e = cur; }
+    }
+    groups.push([s,e]);
+
+    var lines = ['--- ' + state.A.name, '+++ ' + state.B.name];
+    for(var g=0; g<groups.length; g++){
+      var from = Math.max(0, groups[g][0] - ctx);
+      var to = Math.min(ops.length - 1, groups[g][1] + ctx);
+      var aStart = -1, bStart = -1, aCount = 0, bCount = 0;
+      var body = [];
+      for(var q=from; q<=to; q++){
+        var o = ops[q];
+        if(o.a !== undefined){
+          aCount++;
+          if(aStart < 0) aStart = o.a;
+        }
+        if(o.b !== undefined){
+          bCount++;
+          if(bStart < 0) bStart = o.b;
+        }
+        if(o.t === 'eq') body.push(' ' + state.A.lines[o.a]);
+        else if(o.t === 'del') body.push('-' + state.A.lines[o.a]);
+        else body.push('+' + state.B.lines[o.b]);
+      }
+      if(aStart < 0) aStart = 0;
+      if(bStart < 0) bStart = 0;
+      var aHdr = aCount ? (aStart + 1) + ',' + aCount : (aStart) + ',0';
+      var bHdr = bCount ? (bStart + 1) + ',' + bCount : (bStart) + ',0';
+      lines.push('@@ -' + aHdr + ' +' + bHdr + ' @@');
+      lines.push.apply(lines, body);
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  function exportPatch(){
+    var text = buildPatch();
+    if(!text){ toast('两个文件没有差异，无需导出'); return; }
+    var baseA = state.A.name.replace(/\.[^.]+$/, '');
+    var baseB = state.B.name.replace(/\.[^.]+$/, '');
+    var fn = baseA + '__vs__' + baseB + '.patch';
+    var blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = fn;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+    toast('已导出 ' + fn);
+  }
+
+  /* ================= 交互绑定 ================= */
+  function openPicker(side){
+    state.pickSide = side;
+    var input = $('fileInput');
+    input.value = '';
+    input.click();
+  }
+
+  $('fileInput').addEventListener('change', function(){
+    var f = this.files && this.files[0];
+    if(f) loadFile(f, state.pickSide);
+  });
+
+  // 拖放区
+  ['dzA','dzB'].forEach(function(id){
+    var el = $(id);
+    var side = el.getAttribute('data-side');
+    el.addEventListener('click', function(){
+      if(state[side]) { /* 已选过则重新选 */ }
+      openPicker(side);
+    });
+    el.addEventListener('dragover', function(ev){
+      ev.preventDefault();
+      el.classList.add('drag');
+    });
+    el.addEventListener('dragleave', function(){ el.classList.remove('drag'); });
+    el.addEventListener('drop', function(ev){
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.classList.remove('drag');
+      var f = ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if(f) loadFile(f, side);
+    });
+  });
+
+  // 顶部文件胶囊：更换文件
+  $('chipA').addEventListener('click', function(){ openPicker('A'); });
+  $('chipB').addEventListener('click', function(){ openPicker('B'); });
+
+  // 视图切换
+  var viewBtns = document.querySelectorAll('.seg-btn');
+  Array.prototype.forEach.call(viewBtns, function(btn){
+    btn.addEventListener('click', function(){
+      Array.prototype.forEach.call(viewBtns, function(b){ b.classList.remove('active'); });
+      btn.classList.add('active');
+      state.view = btn.getAttribute('data-view');
+      if(state.rows) render();
+    });
+  });
+
+  // 选项
+  function applyToggleUI(){
+    $('tgWs').classList.toggle('on', state.opts.ignoreWs);
+    $('tgCase').classList.toggle('on', state.opts.ignoreCase);
+  }
+  $('optWs').addEventListener('change', function(){
+    state.opts.ignoreWs = this.checked;
+    applyToggleUI();
+    if(state.A && state.B) doCompare();
+  });
+  $('optCase').addEventListener('change', function(){
+    state.opts.ignoreCase = this.checked;
+    applyToggleUI();
+    if(state.A && state.B) doCompare();
+  });
+  $('ctxSel').addEventListener('change', function(){
+    state.opts.context = parseInt(this.value, 10) || 3;
+    state.expanded = [];
+    if(state.rows) render();
+  });
+
+  // 折叠条点击
+  $('rows').addEventListener('click', function(ev){
+    var fold = ev.target.closest ? ev.target.closest('[data-fold]') : null;
+    if(!fold) return;
+    var key = fold.getAttribute('data-fold');
+    if(state.expanded.indexOf(key) < 0) state.expanded.push(key);
+    render();
+  });
+
+  // 导出 / 重置
+  $('btnExport').addEventListener('click', exportPatch);
+  $('btnReset').addEventListener('click', function(){
+    state.A = null; state.B = null;
+    state.ops = null; state.rows = null; state.stats = null;
+    state.expanded = [];
+    renderEmptyState();
+    var dzA = $('dzA'), dzB = $('dzB');
+    dzA.innerHTML = dzPlaceholder('A', '原始文件');
+    dzB.innerHTML = dzPlaceholder('B', '对比文件');
+  });
+
+  function dzPlaceholder(letter, label){
+    return '<svg class="dz-icon" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#5f7d9b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>' +
+      '<div class="dz-title"><span class="badge ' + (letter==='A'?'a':'b') + '">' + letter + '</span><span>' + label + '</span></div>' +
+      '<div class="dz-sub">拖拽到这里，或 <b>点击选择</b></div>';
+  }
+
+  // 全局防止误拖入浏览器打开文件
+  window.addEventListener('dragover', function(e){ e.preventDefault(); });
+  window.addEventListener('drop', function(e){ e.preventDefault(); });
+
+  renderEmptyState();
+  applyToggleUI();
+})();
+</script>
+</body>
+</html>

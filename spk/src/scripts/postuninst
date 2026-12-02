@@ -1,0 +1,5 @@
+#!/bin/sh
+PKG_NAME="${SYNOPKG_PKGNAME:-ncompare}"
+VAR="${SYNOPKG_PKGVAR:-/var/packages/${PKG_NAME}/var}"
+rm -f "$VAR/server.pid" "$VAR/response.http" 2>/dev/null
+exit 0

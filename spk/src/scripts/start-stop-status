@@ -1,0 +1,111 @@
+#!/bin/sh
+# 群晖文件比较 - 服务启停脚本
+
+PKG_NAME="${SYNOPKG_PKGNAME:-ncompare}"
+DEST="${SYNOPKG_PKGDEST:-/var/packages/${PKG_NAME}/target}"
+VAR="${SYNOPKG_PKGVAR:-/var/packages/${PKG_NAME}/var}"
+PORT="${SYNOPKG_PKGPORT:-8899}"
+PIDFILE="${VAR}/server.pid"
+LOGFILE="${VAR}/server.log"
+
+mkdir -p "$VAR" 2>/dev/null
+
+find_python() {
+  for p in /usr/local/bin/python3 /usr/bin/python3 /bin/python3 \
+           /var/packages/Python3/target/bin/python3 \
+           /var/packages/Python3.9/target/bin/python3 \
+           /var/packages/python3/target/bin/python3 ; do
+    if [ -x "$p" ]; then
+      echo "$p"
+      return 0
+    fi
+  done
+  if command -v python3 >/dev/null 2>&1; then
+    command -v python3
+    return 0
+  fi
+  return 1
+}
+
+is_running() {
+  [ -f "$PIDFILE" ] || return 1
+  pid=`cat "$PIDFILE" 2>/dev/null`
+  [ -n "$pid" ] || return 1
+  kill -0 "$pid" 2>/dev/null
+}
+
+start_service() {
+  if is_running; then
+    return 0
+  fi
+
+  PYTHON=`find_python`
+  if [ -n "$PYTHON" ]; then
+    echo "[`date '+%F %T'`] start with $PYTHON on port $PORT" >> "$LOGFILE"
+    nohup "$PYTHON" "$DEST/bin/server.py" "$PORT" "$DEST/web" >> "$LOGFILE" 2>&1 &
+  else
+    echo "[`date '+%F %T'`] python3 not found, fallback to busybox nc on port $PORT" >> "$LOGFILE"
+    RESP="$VAR/response.http"
+    SIZE=`wc -c < "$DEST/web/index.html" | tr -d ' '`
+    {
+      printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %s\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n' "$SIZE"
+      cat "$DEST/web/index.html"
+    } > "$RESP"
+    nohup /bin/sh "$DEST/bin/serve-nc.sh" "$PORT" "$RESP" >> "$LOGFILE" 2>&1 &
+  fi
+
+  echo $! > "$PIDFILE"
+  sleep 1
+  if is_running; then
+    return 0
+  fi
+  echo "[`date '+%F %T'`] service failed to start, see $LOGFILE" >> "$LOGFILE"
+  return 1
+}
+
+stop_service() {
+  if is_running; then
+    pid=`cat "$PIDFILE"`
+    kill "$pid" 2>/dev/null
+    i=0
+    while [ $i -lt 5 ]; do
+      is_running || break
+      sleep 1
+      i=$((i + 1))
+    done
+    if is_running; then
+      kill -9 "$pid" 2>/dev/null
+    fi
+    echo "[`date '+%F %T'`] stopped" >> "$LOGFILE"
+  fi
+  rm -f "$PIDFILE"
+  return 0
+}
+
+case "$1" in
+  start)
+    start_service
+    exit $?
+    ;;
+  stop)
+    stop_service
+    exit $?
+    ;;
+  status)
+    if is_running; then
+      exit 0
+    fi
+    exit 3
+    ;;
+  prestart|prestop)
+    exit 0
+    ;;
+  log)
+    cat "$LOGFILE" 2>/dev/null
+    exit 0
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|status|log}" >&2
+    exit 1
+    ;;
+esac
