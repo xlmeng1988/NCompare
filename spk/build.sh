@@ -9,6 +9,7 @@ SRC="$ROOT/src"
 OUT="$TOP/NCompare_1.1.0-0006_x86_64.spk"
 
 echo "== 同步页面到套件目录"
+mkdir -p "$SRC/pkg/web"
 cp "$TOP/NCompare.html" "$SRC/pkg/web/index.html"
 
 echo "== 设置执行权限"
