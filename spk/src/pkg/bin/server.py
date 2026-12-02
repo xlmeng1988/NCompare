@@ -12,7 +12,6 @@ import http.server
 import socketserver
 
 MAX_TEXT_BYTES = 12 * 1024 * 1024
-MAX_HEX_BYTES = 2 * 1024 * 1024
 MAX_LIST_ENTRIES = 3000
 CHUNK = 1024 * 1024
 SKIP_NAMES = {"@eaDir", "#recycle", "#snapshot", "@tmp", "lost+found"}
@@ -95,7 +94,6 @@ def api_sys(params):
         "platform": platform,
         "roots": roots,
         "max_text_bytes": MAX_TEXT_BYTES,
-        "hex_max_bytes": MAX_HEX_BYTES,
     })
 
 
@@ -292,49 +290,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def send_raw(self, params):
-        """返回文件原始字节（Hex 比较用），带大小上限。"""
-        raw = params.get("path", [""])[0]
-        p = safe_path(raw)
-        if p is None:
-            self.send_json(err("EACCES", "路径不在允许的挂载卷内"), 403)
-            return
-        if not os.path.isfile(p):
-            self.send_json(err("ENOENT", "文件不存在：%s" % raw), 404)
-            return
-        try:
-            st = os.stat(p)
-            if st.st_size > MAX_HEX_BYTES:
-                self.send_json(err("EFBIG", "文件超过 Hex 比较上限 %d MB"
-                                   % (MAX_HEX_BYTES // (1024 * 1024))), 413)
-                return
-            with open(p, "rb") as f:
-                data = f.read(MAX_HEX_BYTES + 1)
-        except PermissionError:
-            self.send_json(err("EACCES", "没有读取权限：%s" % p), 403)
-            return
-        except OSError as e:
-            self.send_json(err("EIO", str(e)), 500)
-            return
-        if len(data) > MAX_HEX_BYTES:
-            self.send_json(err("EFBIG", "文件超过 Hex 比较上限 %d MB"
-                               % (MAX_HEX_BYTES // (1024 * 1024))), 413)
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/api/raw":
-            params = urllib.parse.parse_qs(parsed.query)
-            try:
-                self.send_raw(params)
-            except Exception as e:  # 兜底，避免单次请求崩溃
-                self.send_json(err("EINTERNAL", str(e)), 500)
-            return
         route = ROUTES.get(parsed.path)
         if route is not None:
             params = urllib.parse.parse_qs(parsed.query)

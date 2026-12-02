@@ -375,7 +375,6 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
       <div class="modes" role="group" aria-label="比较模式">
         <button class="mode-btn active" data-mode="text" type="button">文本比较</button>
         <button class="mode-btn" data-mode="hash" type="button">二进制校验</button>
-        <button class="mode-btn" data-mode="hex" type="button" title="按 16 字节/行比较二进制内容">Hex 比较</button>
       </div>
       <div class="hdr-right">
         <span class="conn" id="connChip"><span class="dot"></span><span id="connText">检测中…</span></span>
@@ -508,7 +507,7 @@ function setLoading(text){
 var state = {
   mode: 'text',
   A: null, B: null,
-  conn: { nas: false, platform: '', roots: [], version: '', hexMax: 0 },
+  conn: { nas: false, platform: '', roots: [], version: '' },
   view: 'side',
   ops: null, rows: null, stats: null,
   expanded: [],
@@ -519,11 +518,6 @@ var state = {
 var br = { side: 'A', path: '', selected: null };
 var runSeq = 0;
 var dirSeq = 0;
-var HEX_MAX_BYTES_DEFAULT = 2 * 1024 * 1024;
-var MAX_HEX_RENDER_ROWS = 20000;
-function hexMaxBytes(){
-  return (state.conn && state.conn.hexMax) || HEX_MAX_BYTES_DEFAULT;
-}
 
 /* ================= 本地解码 ================= */
 function decodeBuffer(buf){
@@ -584,8 +578,7 @@ function detectConn(){
         nas: true,
         platform: j.platform || '',
         roots: j.roots || [],
-        version: j.version || '',
-        hexMax: j.hex_max_bytes || 0
+        version: j.version || ''
       };
     }
   }).catch(function(){
@@ -643,8 +636,7 @@ function setLocalFile(file, side){
     text: null,
     lines: null,
     hashes: null,
-    binary: null,
-    bytes: null
+    binary: null
   };
   resetCompare(side);
 }
@@ -659,8 +651,7 @@ function setNasFile(sel, side){
     text: null,
     lines: null,
     hashes: null,
-    binary: null,
-    bytes: null
+    binary: null
   };
   resetCompare(side);
 }
@@ -754,13 +745,7 @@ async function autoDetectMode(seq){
   try{
     var found = await Promise.all([probeFile(state.A), probeFile(state.B)]);
     if(seq !== runSeq) return;
-    if(!(found[0] || found[1])){
-      setMode('text');
-      return;
-    }
-    var tooBig = Math.max(state.A.size, state.B.size) > hexMaxBytes();
-    setMode(tooBig ? 'hash' : 'hex');
-    if(tooBig) toast('文件超过 Hex 比较上限，已切换到二进制校验');
+    setMode(found[0] || found[1] ? 'hash' : 'text');
   }catch(e){
     /* 探测失败时保持当前模式，由具体比较模式给出错误 */
   }
@@ -788,7 +773,6 @@ async function runCompare(){
   var seq = ++runSeq;
   if(state.mode === 'text'){ await runText(seq); }
   else if(state.mode === 'hash'){ await runHashCompare(seq); }
-  else if(state.mode === 'hex'){ await runHex(seq); }
 }
 
 async function runText(seq){
@@ -812,7 +796,7 @@ async function ensureText(f){
   if(f.source === 'nas'){
     var j = await apiGet('/api/text?path=' + encodeURIComponent(f.path));
     if(!j.ok) throw new Error(j.error.message);
-    if(j.binary) throw new Error('「' + f.name + '」是二进制文件，请切换到「Hex 比较」或「二进制校验」');
+    if(j.binary) throw new Error('「' + f.name + '」是二进制文件，请切换到「二进制校验」');
     f.text = j.text;
     f.encoding = j.encoding;
     f.size = j.size;
@@ -820,80 +804,11 @@ async function ensureText(f){
   } else {
     if(f.size > 50 * 1024 * 1024) throw new Error('本地文件超过 50 MB，文本模式不支持');
     var buf = await f.file.arrayBuffer();
-    if(looksBinary(buf)) throw new Error('「' + f.name + '」是二进制文件，请切换到「Hex 比较」或「二进制校验」');
+    if(looksBinary(buf)) throw new Error('「' + f.name + '」是二进制文件，请切换到「二进制校验」');
     f.text = decodeBuffer(buf);
     f.lines = splitLines(f.text);
   }
   return f;
-}
-
-/* ================= Hex 比较 ================= */
-async function runHex(seq){
-  setLoading('读取二进制…');
-  try{
-    await Promise.all([ensureHex(state.A), ensureHex(state.B)]);
-    if(seq !== runSeq) return;
-    state.A.lines = hexLines(state.A.bytes);
-    state.B.lines = hexLines(state.B.bytes);
-    doCompare();
-  }catch(e){
-    if(seq !== runSeq) return;
-    showPick();
-    showNotice(e && e.message ? e.message : String(e));
-  }finally{
-    if(seq === runSeq) setLoading(null);
-  }
-}
-
-async function ensureHex(f){
-  if(f.bytes) return f;
-  if(f.source === 'nas'){
-    var buf = await fetchRaw('/api/raw?path=' + encodeURIComponent(f.path));
-    f.bytes = new Uint8Array(buf);
-  }else{
-    if(f.size > hexMaxBytes()){
-      throw new Error('「' + f.name + '」超过 Hex 比较上限 ' + fmtSize(hexMaxBytes()) +
-                      '，请改用「二进制校验」');
-    }
-    var buf2 = await f.file.arrayBuffer();
-    f.bytes = new Uint8Array(buf2);
-  }
-  f.size = f.bytes.length;
-  return f;
-}
-
-async function fetchRaw(url){
-  var r = await fetch(url, {cache:'no-store', credentials:'same-origin'});
-  if(r.ok) return r.arrayBuffer();
-  var msg = '读取失败（HTTP ' + r.status + '）';
-  try{
-    var j = await r.json();
-    if(j && j.error && j.error.message) msg = j.error.message;
-  }catch(e){ /* ignore */ }
-  throw new Error(msg);
-}
-
-function hexLines(bytes){
-  var lines = [];
-  var n = bytes.length;
-  for(var off=0; off<n; off+=16){
-    var hex = [], ascii = '';
-    for(var i=0;i<16;i++){
-      var p = off + i;
-      if(p < n){
-        var b = bytes[p];
-        hex.push((b < 16 ? '0' : '') + b.toString(16).toUpperCase());
-        ascii += (b >= 32 && b < 127) ? String.fromCharCode(b) : '.';
-      }else{
-        hex.push('  ');
-        ascii += ' ';
-      }
-    }
-    var offHex = ('00000000' + off.toString(16).toUpperCase()).slice(-8);
-    lines.push(offHex + '  ' + hex.slice(0,8).join(' ') + '  ' +
-               hex.slice(8).join(' ') + '  |' + ascii + '|');
-  }
-  return lines;
 }
 
 /* ================= 哈希计算 ================= */
@@ -1264,8 +1179,7 @@ function doCompare(){
   var t0 = performance.now();
   state.expanded = [];
   state.charBudget = 8e6;
-  var diffOpts = state.mode === 'hex' ? {ignoreWs:false, ignoreCase:false} : state.opts;
-  state.ops = diffLines(state.A.lines, state.B.lines, diffOpts);
+  state.ops = diffLines(state.A.lines, state.B.lines, state.opts);
   state.rows = opsToRows(state.ops);
 
   var add = 0, del = 0, eq = 0, blocks = 0;
@@ -1288,15 +1202,10 @@ function doCompare(){
 function render(){
   showDiff();
   var A = state.A, B = state.B;
-  var hex = state.mode === 'hex';
-  var unit = hex ? ' 行（16 字节/行）' : ' 行';
   $('fnameA').textContent = A.name;
   $('fnameB').textContent = B.name;
-  $('fmetaA').textContent = fmtSize(A.size) + ' · ' + A.lines.length + unit;
-  $('fmetaB').textContent = fmtSize(B.size) + ' · ' + B.lines.length + unit;
-  $('tgWs').hidden = hex;
-  $('tgCase').hidden = hex;
-  $('btnExport').hidden = hex;
+  $('fmetaA').textContent = fmtSize(A.size) + ' · ' + A.lines.length + ' 行';
+  $('fmetaB').textContent = fmtSize(B.size) + ' · ' + B.lines.length + ' 行';
 
   var st = state.stats;
   var sum = $('summary');
@@ -1310,10 +1219,6 @@ function render(){
   }
 
   var html = state.view === 'side' ? renderSide() : renderUnified();
-  if(hex && (st.add + st.del) > MAX_HEX_RENDER_ROWS){
-    html = '<div class="empty-diff">差异过多（' + (st.add + st.del) +
-           ' 行），已省略 Hex 明细；建议改用「二进制校验」比较哈希。</div>';
-  }
   $('rows').innerHTML = html || '<div class="empty-diff">没有可显示的内容</div>';
   $('scroll').scrollTop = 0;
 }
@@ -1468,7 +1373,6 @@ function buildPatch(){
 }
 
 function exportPatch(){
-  if(state.mode !== 'text') return;
   var text = buildPatch();
   if(!text){ toast('两个文件没有差异，无需导出'); return; }
   var baseA = state.A.name.replace(/\.[^.]+$/, '');

@@ -1,5 +1,5 @@
 package="ncompare"
-version="1.1.0-0007"
+version="1.1.0-0008"
 os_min_ver="7.0-40000"
 arch="x86_64"
 displayname="NCompare"
