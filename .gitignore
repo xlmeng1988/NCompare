@@ -1,5 +1,9 @@
 # macOS 系统文件
 .DS_Store
 
+# Python 字节码缓存
+__pycache__/
+*.pyc
+
 # 打包输出（可通过 sh spk/build.sh 重新生成）
 *.spk

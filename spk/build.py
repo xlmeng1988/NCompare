@@ -28,12 +28,14 @@ TOP = os.path.dirname(ROOT)
 SRC = os.path.join(ROOT, "src")
 WEB_SRC = os.path.join(TOP, "web")
 
-SKIP_NAMES = {".DS_Store", "__MACOSX"}
+SKIP_NAMES = {".DS_Store", "__MACOSX", "__pycache__"}
+STAGE_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", "._*", "__MACOSX")
 
 
 def clean(info):
-    base = os.path.basename(info.name)
-    if base.startswith("._") or base in SKIP_NAMES or info.name.startswith("__MACOSX"):
+    base = os.path.basename(info.name.rstrip("/"))
+    if (base.startswith("._") or base in SKIP_NAMES or base.endswith(".pyc")
+            or info.name.startswith("__MACOSX")):
         return None
     info.uid = 0
     info.gid = 0
@@ -63,8 +65,9 @@ def md5_of(path):
 
 def stage_payload(stage):
     """把 package.tgz 的内容收集到临时目录：bin/ 来自 src/pkg/bin，web/ 来自根目录 web/。"""
-    shutil.copytree(os.path.join(SRC, "pkg", "bin"), os.path.join(stage, "bin"))
-    shutil.copytree(WEB_SRC, os.path.join(stage, "web"))
+    shutil.copytree(os.path.join(SRC, "pkg", "bin"), os.path.join(stage, "bin"),
+                    ignore=STAGE_IGNORE)
+    shutil.copytree(WEB_SRC, os.path.join(stage, "web"), ignore=STAGE_IGNORE)
 
 
 def build_package_tgz(dest, stage):
