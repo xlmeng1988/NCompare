@@ -67,9 +67,23 @@ DSM 7 会把套件作为**系统内部用户**运行（`run-as: package`，用�
 - 端口 8899 冲突时安装会被拦下；改端口请编辑 `spk/src/INFO` 的 `adminport` 后重新打包。
 - 套件以系统内部用户运行，**只能读取被授权的共享文件夹**，授权步骤见「共享文件夹权限」。
 - 页面无登录鉴权，局域网内可访问；服务只读文件，不上传、不落盘副本。
-- 文本模式单个文件上限：NAS 文件 12 MB，本地文件 50 MB；NAS 文件哈希无大小限制（GB 级文件需等待读完），本地文件哈希上限 1 GB（超出时页面会提示先放到 NAS）。
+- 文本模式单个文件上限由配置决定（默认 12 MB，NAS 与本地文件一致，见「配置」）；NAS 文件哈希无大小限制（GB 级文件需等待读完），本地文件哈希上限 1 GB（超出时页面会提示先放到 NAS）。
 - 本地文件模式下，浏览器在非 HTTPS 页面里拿不到 `crypto.subtle`，SHA-1/SHA-256 会显示「不可用」，此时仍有 MD5 可用；要完整校验请用 NAS 文件。
 - 卸载会连带清理 `/var/packages/ncompare/var`。
+
+## 配置
+
+文本比较上限默认 **12 MB**（NAS 文件与本地文件使用同一个值），可在套件的 var 目录放 `config.json` 调整：
+
+```sh
+sudo mkdir -p /var/packages/ncompare/var
+echo '{"max_text_mb": 32}' | sudo tee /var/packages/ncompare/var/config.json
+sudo chmod 644 /var/packages/ncompare/var/config.json
+```
+
+- `max_text_mb` 取整数，范围 1–1024；文件缺失、格式错误或超出范围时回退到 12。
+- 服务端按文件 mtime 自动重读配置，改完刷新页面即可（`/api/sys` 会返回新的 `max_text_bytes`），不需要重启套件。
+- 该文件位于 `var` 目录，升级套件会保留。
 
 ## 构建与校验
 

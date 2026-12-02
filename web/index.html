@@ -507,7 +507,7 @@ function setLoading(text){
 var state = {
   mode: 'text',
   A: null, B: null,
-  conn: { nas: false, platform: '', roots: [], version: '' },
+  conn: { nas: false, platform: '', roots: [], version: '', maxText: 0 },
   view: 'side',
   ops: null, rows: null, stats: null,
   expanded: [],
@@ -518,6 +518,10 @@ var state = {
 var br = { side: 'A', path: '', selected: null };
 var runSeq = 0;
 var dirSeq = 0;
+var DEFAULT_TEXT_MAX = 12 * 1024 * 1024;
+function textMaxBytes(){
+  return (state.conn && state.conn.maxText) || DEFAULT_TEXT_MAX;
+}
 
 /* ================= 本地解码 ================= */
 function decodeBuffer(buf){
@@ -578,7 +582,8 @@ function detectConn(){
         nas: true,
         platform: j.platform || '',
         roots: j.roots || [],
-        version: j.version || ''
+        version: j.version || '',
+        maxText: j.max_text_bytes || 0
       };
     }
   }).catch(function(){
@@ -802,7 +807,9 @@ async function ensureText(f){
     f.size = j.size;
     f.lines = splitLines(j.text);
   } else {
-    if(f.size > 50 * 1024 * 1024) throw new Error('本地文件超过 50 MB，文本模式不支持');
+    if(f.size > textMaxBytes()){
+      throw new Error('「' + f.name + '」超过文本比较上限 ' + fmtSize(textMaxBytes()));
+    }
     var buf = await f.file.arrayBuffer();
     if(looksBinary(buf)) throw new Error('「' + f.name + '」是二进制文件，请切换到「二进制校验」');
     f.text = decodeBuffer(buf);

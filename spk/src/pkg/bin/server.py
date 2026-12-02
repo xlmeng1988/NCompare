@@ -11,7 +11,8 @@ import urllib.parse
 import http.server
 import socketserver
 
-MAX_TEXT_BYTES = 12 * 1024 * 1024
+DEFAULT_MAX_TEXT_MB = 12
+MAX_TEXT_MB_CAP = 1024
 MAX_LIST_ENTRIES = 3000
 CHUNK = 1024 * 1024
 SKIP_NAMES = {"@eaDir", "#recycle", "#snapshot", "@tmp", "lost+found"}
@@ -82,6 +83,45 @@ def looks_binary(head):
     return nul > 0 or ctrl / len(sample) > 0.25
 
 
+def config_path():
+    explicit = os.environ.get("NCOMPARE_CONFIG")
+    if explicit:
+        return explicit
+    var = os.environ.get("SYNOPKG_PKGVAR") or "/var/packages/ncompare/var"
+    return os.path.join(var, "config.json")
+
+
+_config_cache = {"key": None, "bytes": DEFAULT_MAX_TEXT_MB * 1024 * 1024}
+
+
+def max_text_bytes():
+    """读取 config.json 的 max_text_mb（默认 12，范围 1–1024），按 mtime 自动刷新。"""
+    default = DEFAULT_MAX_TEXT_MB * 1024 * 1024
+    path = config_path()
+    try:
+        st = os.stat(path)
+    except OSError:
+        return default
+    key = (st.st_mtime_ns, st.st_size)
+    if _config_cache["key"] == key:
+        return _config_cache["bytes"]
+    value = default
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+        if not isinstance(cfg, dict):
+            raise ValueError
+        mb = cfg.get("max_text_mb", DEFAULT_MAX_TEXT_MB)
+        if isinstance(mb, bool) or not isinstance(mb, int) or not (1 <= mb <= MAX_TEXT_MB_CAP):
+            raise ValueError
+        value = mb * 1024 * 1024
+    except (OSError, ValueError, TypeError):
+        value = default
+    _config_cache["key"] = key
+    _config_cache["bytes"] = value
+    return value
+
+
 def api_sys(params):
     roots = []
     for r in ROOTS:
@@ -93,7 +133,7 @@ def api_sys(params):
         "version": "1.1.0",
         "platform": platform,
         "roots": roots,
-        "max_text_bytes": MAX_TEXT_BYTES,
+        "max_text_bytes": max_text_bytes(),
     })
 
 
@@ -203,9 +243,10 @@ def api_text(params):
     except OSError as e:
         return err("EIO", str(e))
 
-    if st.st_size > MAX_TEXT_BYTES:
+    limit = max_text_bytes()
+    if st.st_size > limit:
         return err("EFBIG", "文件 %s 超过文本比较上限 %d MB"
-                   % (raw, MAX_TEXT_BYTES // (1024 * 1024)))
+                   % (raw, limit // (1024 * 1024)))
 
     try:
         with open(p, "rb") as f:
