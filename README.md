@@ -5,7 +5,7 @@
 当前定位：**NAS 文件比较工具（仅群晖 DSM 7）**，其他品牌 NAS 后续支持。
 
 - 套件文件：`NCompare_1.1.0-0006_x86_64.spk`（构建产物，不入库；执行 `sh spk/build.sh` 生成）
-- 页面源文件：`NCompare.html`
+- 页面源文件：`web/index.html`（单文件应用，浏览器直接打开即可本地使用）
 - 构建脚本：`spk/build.sh`（改了页面或服务端后执行 `sh spk/build.sh` 重新打包）
 
 ## 功能
@@ -68,24 +68,28 @@ python3 spk/verify_spk.py  # 只读校验：INFO 首项、ustar、checksum、内
 ## 目录结构
 
 ```
+web/
+└── index.html              # 页面源码（单文件应用，浏览器可直接打开）
+
 spk/
-├── build.sh                # 打包脚本
-├── build.py                # 生成 package.tgz 和未压缩的外层 SPK
+├── build.sh                # 打包入口
+├── build.py                # 收集 web/ 与 bin/，生成 package.tgz 和外层 SPK
 ├── verify_spk.py           # 只读校验 SPK 结构
 └── src/
     ├── INFO                # 套件元数据（包名、版本、端口、描述）
     ├── conf/
     │   ├── privilege       # DSM 7 强制要求的低权限运行配置
-    │   ├── PkgIcon.png      # 72x72 图标
-    │   └── PkgIcon_256.png  # 256x256 图标
+    │   ├── PkgIcon.png     # 72x72 图标
+    │   └── PkgIcon_256.png # 256x256 图标
     ├── scripts/
     │   ├── postinst
     │   ├── preuninst
     │   ├── postuninst
     │   └── start-stop-status
-    ├── package.tgz         # 内层包（构建生成，不入库）
     └── pkg/
-        ├── bin/server.py   # 静态服务 + /api（目录/文本/哈希）
-        ├── bin/serve-nc.sh # 无 Python 时的兜底
-        └── web/index.html  # 页面副本（构建时从 NCompare.html 生成，不入库）
+        └── bin/
+            ├── server.py   # 静态服务 + /api（目录/文本/哈希）
+            └── serve-nc.sh # 无 Python 时的兜底
 ```
+
+构建时 `web/` 和 `spk/src/pkg/bin/` 会被收集成 `package.tgz` 里的 `web/` 与 `bin/`，源码目录不产生中间文件。
