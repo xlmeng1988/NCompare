@@ -1,0 +1,85 @@
+# NCompare · 群晖 SPK 套件说明
+
+跑在群晖 NAS 上的文件比较工具：直接在网页里浏览共享目录，比较两个文件的文本差异，或做二进制哈希校验。文件不经过浏览器上传，读写都在 NAS 本地完成。
+
+当前定位：**NAS 文件比较工具（仅群晖 DSM 7）**，其他品牌 NAS 后续支持。
+
+- 套件文件：`NCompare_1.1.0-0006_x86_64.spk`
+- 页面源文件：`NCompare.html`
+- 构建脚本：`spk/build.sh`（改了页面或服务端后执行 `sh spk/build.sh` 重新打包）
+
+## 功能
+
+| 模式 | 状态 | 说明 |
+| --- | --- | --- |
+| 文本比较 | 可用 | 并排 / 统一视图、行内字符级高亮、相同行折叠（上下文 3/5/10）、忽略空白与大小写、导出 unified patch |
+| 二进制校验 | 可用 | 对比两个文件的 MD5 / SHA-1 / SHA-256，给出「完全相同 / 内容不同」结论，哈希可一键复制 |
+| Hex 比较 | 规划中 | 按钮已预留，暂未实现 |
+
+两种模式都支持两种取材方式：
+
+1. **NAS 文件**：点击文件卡片打开浏览弹窗，按卷 → 目录逐级选择（默认从上次访问的目录开始）。
+2. **本地文件**：可点击选择或直接拖拽文件到卡片里。
+
+## 安装
+
+1. DSM → 套件中心 → 右上角「手动安装」→ 选择 `NCompare_1.1.0-0006_x86_64.spk`。
+2. 出现「未知发行者 / 未签名套件」提示时选择继续安装（第三方包无 Synology 签名）。
+   - 若被直接拒绝，到 套件中心 → 设置 → 常规 → 信任级别，改为「任何发行者」后再装。
+3. 安装完成后在套件中心点「打开」，或直接访问 `http://<NAS 地址>:8899/index.html`。
+
+升级安装覆盖旧版时，DSM 会自动停旧服务、装新版本；版本号需比已装版本大（`1.1.0-0006` > `1.0.0-0001`）。
+
+## 运行方式
+
+- 监听 **8899** 端口，由 `bin/server.py` 同时提供静态页面和 `/api/*` 接口。
+- 服务启动时探测 Python3（`/usr/local/bin/python3`、`/var/packages/Python3/target/bin/python3` 等）；找不到时退化为 busybox `nc` 静态兜底，此时页面自动进入「本地文件模式」，只能比较浏览器本地文件。
+- 允许访问的根目录：`/volume1` ~ `/volume4`、`/volumeUSB1` ~ `/volumeUSB4`（存在即启用）。可用环境变量 `NCOMPARE_ROOTS`（冒号分隔）覆盖，便于本机调试。
+- 停止/启动/卸载走套件中心，日志在 `/var/packages/ncompare/var/server.log`。
+
+## 接口（只读 GET）
+
+| 接口 | 参数 | 作用 |
+| --- | --- | --- |
+| `/api/sys` | 无 | 返回产品信息、平台、可用卷、文本大小上限 |
+| `/api/list` | `path` | 列出目录内容（过滤 `@eaDir`、`#recycle`、`#snapshot`、`@tmp`） |
+| `/api/hash` | `path`、`algos` | 分块读取文件，计算 md5/sha1/sha256（可选 sha512） |
+| `/api/text` | `path` | 读取文本（≤12 MB），自动识别 UTF-8 / GBK / UTF-16，二进制文件返回标记 |
+
+所有路径经 `realpath` 校验，必须落在允许的卷内，越界返回 `EACCES`；接口只读，不提供写入、删除能力。
+
+## 说明与限制
+
+- 包标识 `ncompare`，显示名 `NCompare`，`arch="x86_64"`（DS923+ 等 Intel/AMD 机型），DSM 7.0 及以上（未适配 DSM 6.x）。
+- SPK 外层是**未压缩的 POSIX ustar tar**（官方 pkgscripts/spksrc 都用 `tar cpf`）；只有内层 `package.tgz` 是 gzip。把外层压成 gzip 会报「套件文件格式不正确」。
+- 端口 8899 冲突时安装会被拦下；改端口请编辑 `spk/src/INFO` 的 `adminport` 后重新打包。
+- 套件以低权限用户 `package` 运行，**只能读取它有权访问的文件**。若浏览目录时提示 `EACCES`，到 File Station 给对应共享目录/文件加上 `package` 用户的读权限（或在控制面板 → 共享文件夹 → 权限里勾选）。
+- 页面无登录鉴权，局域网内可访问；服务只读文件，不上传、不落盘副本。
+- 文本模式单个文件上限 12 MB；哈希模式无大小限制，但大文件（GB 级）需要等待读取完成。
+- 本地文件模式下，浏览器在非 HTTPS 页面里拿不到 `crypto.subtle`，SHA-1/SHA-256 会显示「不可用」，此时仍有 MD5 可用；要完整校验请用 NAS 文件。
+- 卸载会连带清理 `/var/packages/ncompare/var`。
+
+## 目录结构
+
+```
+spk/
+├── build.sh                # 打包脚本
+├── build.py                # 生成 package.tgz 和未压缩的外层 SPK
+├── verify_spk.py           # 只读校验 SPK 结构
+└── src/
+    ├── INFO                # 套件元数据（包名、版本、端口、描述）
+    ├── conf/
+    │   ├── privilege       # DSM 7 强制要求的低权限运行配置
+    │   ├── PkgIcon.png      # 72x72 图标
+    │   └── PkgIcon_256.png  # 256x256 图标
+    ├── scripts/
+    │   ├── postinst
+    │   ├── preuninst
+    │   ├── postuninst
+    │   └── start-stop-status
+    ├── package.tgz         # 内层包（安装到 target/）
+    └── pkg/
+        ├── bin/server.py   # 静态服务 + /api（目录/文本/哈希）
+        ├── bin/serve-nc.sh # 无 Python 时的兜底
+        └── web/index.html  # 比较工具页面（与根目录 NCompare.html 同步）
+```
