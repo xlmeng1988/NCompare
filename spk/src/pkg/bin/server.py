@@ -10,9 +10,11 @@ import hashlib
 import urllib.parse
 import http.server
 import socketserver
+import tempfile
 
 DEFAULT_MAX_TEXT_MB = 12
 MAX_TEXT_MB_CAP = 1024
+MAX_SETTINGS_TEXT_MB = 64
 MAX_LIST_ENTRIES = 3000
 CHUNK = 1024 * 1024
 SKIP_NAMES = {"@eaDir", "#recycle", "#snapshot", "@tmp", "lost+found"}
@@ -106,6 +108,7 @@ def max_text_bytes():
     if _config_cache["key"] == key:
         return _config_cache["bytes"]
     value = default
+    ok = False
     try:
         with open(path, encoding="utf-8") as f:
             cfg = json.load(f)
@@ -115,10 +118,12 @@ def max_text_bytes():
         if isinstance(mb, bool) or not isinstance(mb, int) or not (1 <= mb <= MAX_TEXT_MB_CAP):
             raise ValueError
         value = mb * 1024 * 1024
+        ok = True
     except (OSError, ValueError, TypeError):
-        value = default
-    _config_cache["key"] = key
-    _config_cache["bytes"] = value
+        ok = False
+    if ok:
+        _config_cache["key"] = key
+        _config_cache["bytes"] = value
     return value
 
 
@@ -134,6 +139,7 @@ def api_sys(params):
         "platform": platform,
         "roots": roots,
         "max_text_bytes": max_text_bytes(),
+        "settings_max_text_mb": MAX_SETTINGS_TEXT_MB,
     })
 
 
@@ -347,7 +353,90 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        self.send_json(err("EINVAL", "只支持 GET"), 405)
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/config":
+            try:
+                self.handle_config_post()
+            except Exception as e:  # 兜底，避免单次请求崩溃
+                self.close_connection = True
+                self.send_json(err("EINTERNAL", str(e)), 500)
+            return
+        self.close_connection = True
+        self.send_json(err("EINVAL", "不支持的接口"), 405)
+
+    def reject_config(self, code, message, status):
+        """拒绝请求并关闭连接，避免 keep-alive 下未读 body 污染下一个请求。"""
+        self.close_connection = True
+        self.send_json(err(code, message), status)
+
+    def handle_config_post(self):
+        """前端设置：把 max_text_mb 原子写入 config.json。"""
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            length = 0
+        if length <= 0 or length > 4096:
+            self.reject_config("EINVAL", "请求体长度无效", 400)
+            return
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            self.reject_config("EINVAL", "Content-Type 必须是 application/json", 415)
+            return
+
+        # 最低限度的 CSRF 防护：页面发同源请求并带自定义头；拒绝跨站请求。
+        if self.headers.get("X-NCompare-Config") != "1":
+            self.reject_config("EACCES", "拒绝未授权的配置请求", 403)
+            return
+        site = (self.headers.get("Sec-Fetch-Site") or "").lower()
+        if site and site not in ("same-origin", "none"):
+            self.reject_config("EACCES", "拒绝跨站配置请求", 403)
+            return
+        origin = self.headers.get("Origin")
+        if origin:
+            host = self.headers.get("Host", "")
+            try:
+                origin_host = urllib.parse.urlsplit(origin).netloc
+            except ValueError:
+                origin_host = ""
+            if not host or origin_host != host:
+                self.reject_config("EACCES", "拒绝跨站配置请求", 403)
+                return
+
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            self.send_json(err("EINVAL", "JSON 无法解析"), 400)
+            return
+        mb = payload.get("max_text_mb") if isinstance(payload, dict) else None
+        if (isinstance(mb, bool) or not isinstance(mb, int)
+                or not (1 <= mb <= MAX_SETTINGS_TEXT_MB)):
+            self.send_json(err("EINVAL", "max_text_mb 必须是 1–%d 的整数"
+                               % MAX_SETTINGS_TEXT_MB), 400)
+            return
+
+        path = config_path()
+        directory = os.path.dirname(path) or "."
+        tmp = None
+        try:
+            os.makedirs(directory, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(prefix="config.", suffix=".tmp", dir=directory)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"max_text_mb": mb}, f)
+                f.write("\n")
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, path)
+            tmp = None
+        except OSError as e:
+            self.send_json(err("EACCES", "写入配置失败：%s" % e), 500)
+            return
+        finally:
+            if tmp:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+        _config_cache["key"] = None
+        self.send_json(ok({"max_text_mb": mb, "max_text_bytes": mb * 1024 * 1024}))
 
 
 class Server(socketserver.ThreadingTCPServer):

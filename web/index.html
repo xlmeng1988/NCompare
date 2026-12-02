@@ -333,6 +333,19 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .dlg-foot{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid var(--line);background:#0d141c}
 .dlg-tip{font-size:11.5px;color:var(--dim);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* ---------- 设置 ---------- */
+.dlg.set-dlg{width:min(440px,94vw);height:auto}
+.set-body{display:flex;flex-direction:column;gap:10px;padding:18px 18px 6px}
+.set-label{font-size:12.5px;color:var(--muted)}
+.num-input{
+  width:150px;height:34px;border-radius:8px;border:1px solid var(--line);
+  background:#0d141c;color:var(--text);font-size:13px;padding:0 10px;
+  font-family:var(--mono);outline:none;
+}
+.num-input:focus{border-color:rgba(76,154,255,.55)}
+.set-hint{font-size:11.5px;color:var(--dim);line-height:1.6}
+.set-msg{font-size:11.5px;color:#ffb0aa;min-height:16px}
+
 /* ---------- 全局反馈 ---------- */
 .loading{position:fixed;inset:0;z-index:60;background:rgba(6,10,15,.55);display:flex;align-items:center;justify-content:center;gap:12px}
 .spinner{
@@ -378,6 +391,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
       </div>
       <div class="hdr-right">
         <span class="conn" id="connChip"><span class="dot"></span><span id="connText">检测中…</span></span>
+        <button class="btn" id="btnSettings" type="button">设置</button>
         <button class="btn" id="btnReset" type="button">重新选择</button>
       </div>
     </div>
@@ -462,6 +476,26 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
   </div>
 </div>
 
+<div class="modal" id="settings" hidden>
+  <div class="dlg set-dlg">
+    <div class="dlg-head">
+      <span class="dlg-title">设置</span>
+      <button class="icon-btn" id="setClose" type="button" title="关闭">×</button>
+    </div>
+    <div class="set-body">
+      <label class="set-label" for="setTextMb">文本比较上限（MB）</label>
+      <input class="num-input" id="setTextMb" type="number" min="1" max="1024" step="1">
+      <div class="set-hint" id="setHint">默认 12，范围 1–64。保存后立即生效，并写入套件的 config.json。</div>
+      <div class="set-msg" id="setMsg"></div>
+    </div>
+    <div class="dlg-foot">
+      <span class="dlg-tip" id="setState"></span>
+      <button class="btn" id="setCancel" type="button">取消</button>
+      <button class="btn primary" id="setSave" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
 <div class="loading" id="loading" hidden><span class="spinner"></span><span id="loadingText">加载中…</span></div>
 <input type="file" id="fileInput" hidden>
 <div class="toast" id="toast"></div>
@@ -507,7 +541,7 @@ function setLoading(text){
 var state = {
   mode: 'text',
   A: null, B: null,
-  conn: { nas: false, platform: '', roots: [], version: '', maxText: 0 },
+  conn: { nas: false, platform: '', roots: [], version: '', maxText: 0, settingsMax: 0 },
   view: 'side',
   ops: null, rows: null, stats: null,
   expanded: [],
@@ -519,8 +553,16 @@ var br = { side: 'A', path: '', selected: null };
 var runSeq = 0;
 var dirSeq = 0;
 var DEFAULT_TEXT_MAX = 12 * 1024 * 1024;
+function localTextMaxMb(){
+  try{
+    var v = parseInt(localStorage.getItem('ncompare.maxTextMb'), 10);
+    return (v >= 1 && v <= 1024) ? v : 0;
+  }catch(e){ return 0; }
+}
 function textMaxBytes(){
-  return (state.conn && state.conn.maxText) || DEFAULT_TEXT_MAX;
+  if(state.conn && state.conn.maxText) return state.conn.maxText;
+  var local = localTextMaxMb();
+  return local ? local * 1024 * 1024 : DEFAULT_TEXT_MAX;
 }
 
 /* ================= 本地解码 ================= */
@@ -583,7 +625,8 @@ function detectConn(){
         platform: j.platform || '',
         roots: j.roots || [],
         version: j.version || '',
-        maxText: j.max_text_bytes || 0
+        maxText: j.max_text_bytes || 0,
+        settingsMax: j.settings_max_text_mb || 0
       };
     }
   }).catch(function(){
@@ -1536,8 +1579,122 @@ $('dlgUp').addEventListener('click', function(){
   if(parent) loadDir(parent);
 });
 $('dlgRoot').addEventListener('change', function(){ loadDir(this.value); });
+
+/* ================= 设置 ================= */
+var settingsSeq = 0;
+
+function settingsMaxMb(){
+  return (state.conn && state.conn.nas && state.conn.settingsMax) || 64;
+}
+
+async function openSettings(){
+  var seq = ++settingsSeq;
+  var nas = !!(state.conn && state.conn.nas);
+  var maxMb = nas ? settingsMaxMb() : 1024;
+  $('setTextMb').max = String(maxMb);
+  $('setHint').textContent = nas
+    ? '默认 12，范围 1–' + maxMb + '。保存后立即生效，并写入套件的 config.json。'
+    : '纯本地模式：设置仅保存在此浏览器，不影响 NAS。范围 1–' + maxMb + '。';
+  $('setMsg').textContent = '';
+  $('setTextMb').value = '';
+  $('setTextMb').disabled = true;
+  $('setSave').disabled = true;
+  $('setState').textContent = nas ? '读取当前配置…' : '读取本地上限…';
+  $('settings').hidden = false;
+  try{
+    if(nas){
+      var j = await apiGet('/api/sys');
+      if(seq !== settingsSeq || $('settings').hidden) return;
+      if(j && j.ok && j.max_text_bytes) state.conn.maxText = j.max_text_bytes;
+      if(j && j.ok && j.settings_max_text_mb){
+        state.conn.settingsMax = j.settings_max_text_mb;
+        maxMb = j.settings_max_text_mb;
+        $('setTextMb').max = String(maxMb);
+        $('setHint').textContent = '默认 12，范围 1–' + maxMb + '。保存后立即生效，并写入套件的 config.json。';
+      }
+    }
+  }catch(e){ /* 使用缓存值 */ }
+  if(seq !== settingsSeq || $('settings').hidden) return;
+  var mb = Math.round(textMaxBytes() / (1024 * 1024));
+  $('setTextMb').value = mb;
+  $('setTextMb').disabled = false;
+  $('setSave').disabled = false;
+  $('setState').textContent = (nas ? '当前上限：' : '本地上限：') + mb + ' MB';
+  if(nas && mb > maxMb){
+    $('setMsg').textContent = '当前配置 ' + mb + ' MB 来自文件；网页可设置范围 1–' + maxMb + ' MB。';
+  }
+}
+
+function closeSettings(){
+  settingsSeq++;
+  $('settings').hidden = true;
+}
+
+async function saveSettings(){
+  if($('setSave').disabled) return;
+  var nas = !!(state.conn && state.conn.nas);
+  var maxMb = nas ? settingsMaxMb() : 1024;
+  var mb = Number($('setTextMb').value);
+  if(!Number.isInteger(mb) || mb < 1 || mb > maxMb){
+    $('setMsg').textContent = '请输入 1–' + maxMb + ' 的整数';
+    return;
+  }
+  var gen = settingsSeq;
+  $('setTextMb').disabled = true;
+  $('setSave').disabled = true;
+  $('setMsg').textContent = '保存中…';
+  try{
+    if(nas){
+      var r = await fetch('/api/config', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-NCompare-Config': '1'},
+        credentials: 'same-origin',
+        body: JSON.stringify({max_text_mb: mb})
+      });
+      var j = await r.json();
+      if(!j.ok) throw new Error(j.error && j.error.message ? j.error.message : '保存失败');
+      state.conn.maxText = j.max_text_bytes;
+    }else{
+      try{ localStorage.setItem('ncompare.maxTextMb', String(mb)); }
+      catch(e){ throw new Error('浏览器不允许保存设置'); }
+    }
+    [state.A, state.B].forEach(function(f){
+      if(f){ f.text = null; f.lines = null; }
+    });
+    if(gen !== settingsSeq || $('settings').hidden) return;
+    $('setState').textContent = (nas ? '当前上限：' : '本地上限：') + mb + ' MB';
+    $('setMsg').textContent = '已保存';
+    toast('文本比较上限已设为 ' + mb + ' MB');
+    if(state.A && state.B) maybeRun();
+    closeSettings();
+  }catch(e){
+    if(gen === settingsSeq && !$('settings').hidden){
+      $('setMsg').textContent = e && e.message ? e.message : '保存失败';
+    }else{
+      toast(e && e.message ? e.message : '保存失败');
+    }
+  }finally{
+    if(gen === settingsSeq && !$('settings').hidden){
+      $('setTextMb').disabled = false;
+      $('setSave').disabled = false;
+    }
+  }
+}
+
+$('btnSettings').addEventListener('click', openSettings);
+$('setClose').addEventListener('click', closeSettings);
+$('setCancel').addEventListener('click', closeSettings);
+$('setSave').addEventListener('click', saveSettings);
+$('setTextMb').addEventListener('keydown', function(ev){
+  if(ev.key === 'Enter') saveSettings();
+});
+$('settings').addEventListener('click', function(ev){
+  if(ev.target === this) closeSettings();
+});
 document.addEventListener('keydown', function(ev){
-  if(ev.key === 'Escape' && !$('browser').hidden) closeBrowser();
+  if(ev.key !== 'Escape') return;
+  if(!$('settings').hidden){ closeSettings(); return; }
+  if(!$('browser').hidden) closeBrowser();
 });
 
 /* ================= 交互绑定 ================= */
