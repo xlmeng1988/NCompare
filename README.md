@@ -36,6 +36,17 @@
 - 允许访问的根目录：`/volume1` ~ `/volume4`、`/volumeUSB1` ~ `/volumeUSB4`（存在即启用）。可用环境变量 `NCOMPARE_ROOTS`（冒号分隔）覆盖，便于本机调试。
 - 停止/启动/卸载走套件中心，日志在 `/var/packages/ncompare/var/server.log`。
 
+## 共享文件夹权限
+
+DSM 7 会把套件作为**系统内部用户**运行（`run-as: package`，用户名默认取包名，即 `ncompare`），它与你的 DSM 账号无关，默认没有任何共享文件夹权限。浏览目录提示 `EACCES` 时：
+
+1. 控制面板 → 共享文件夹 → 选中目标共享文件夹 → 编辑 → 权限；
+2. 用户类型切换为「系统内部用户」，找到 `ncompare`，勾选「只读」；
+3. 有提示时选择应用到子文件夹和文件；对需要访问的共享文件夹重复操作；
+4. 仍不可读时，用 File Station → 右键文件夹 → 属性 → 权限 检查父目录的「遍历 / 列出」权限。
+
+实际用户名可用 SSH 确认：`sudo grep -E 'run-as|username|groupname' /var/packages/ncompare/conf/privilege`。
+
 ## 接口（只读 GET）
 
 | 接口 | 参数 | 作用 |
@@ -52,7 +63,7 @@
 - 包标识 `ncompare`，显示名 `NCompare`，`arch="x86_64"`（DS923+ 等 Intel/AMD 机型），DSM 7.0 及以上（未适配 DSM 6.x）。
 - SPK 外层是**未压缩的 POSIX ustar tar**（官方 pkgscripts/spksrc 都用 `tar cpf`）；只有内层 `package.tgz` 是 gzip。把外层压成 gzip 会报「套件文件格式不正确」。
 - 端口 8899 冲突时安装会被拦下；改端口请编辑 `spk/src/INFO` 的 `adminport` 后重新打包。
-- 套件以低权限用户 `package` 运行，**只能读取它有权访问的文件**。若浏览目录时提示 `EACCES`，到 File Station 给对应共享目录/文件加上 `package` 用户的读权限（或在控制面板 → 共享文件夹 → 权限里勾选）。
+- 套件以系统内部用户运行，**只能读取被授权的共享文件夹**，授权步骤见「共享文件夹权限」。
 - 页面无登录鉴权，局域网内可访问；服务只读文件，不上传、不落盘副本。
 - 文本模式单个文件上限 12 MB；NAS 文件哈希无大小限制（GB 级文件需等待读完），本地文件哈希上限 1 GB（超出时页面会提示先放到 NAS）。
 - 本地文件模式下，浏览器在非 HTTPS 页面里拿不到 `crypto.subtle`，SHA-1/SHA-256 会显示「不可用」，此时仍有 MD5 可用；要完整校验请用 NAS 文件。
