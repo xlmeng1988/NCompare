@@ -107,10 +107,10 @@ spk/
 ├── verify_spk.py           # 只读校验 SPK 结构
 └── src/
     ├── INFO                # 套件元数据（包名、版本、端口、描述）
+    ├── PACKAGE_ICON.PNG    # 72x72 图标（DSM 7 从 SPK 根目录读取）
+    ├── PACKAGE_ICON_256.PNG # 256x256 图标
     ├── conf/
-    │   ├── privilege       # DSM 7 强制要求的低权限运行配置
-    │   ├── PkgIcon.png     # 72x72 图标
-    │   └── PkgIcon_256.png # 256x256 图标
+    │   └── privilege       # DSM 7 强制要求的低权限运行配置
     ├── scripts/
     │   ├── preinst
     │   ├── postinst

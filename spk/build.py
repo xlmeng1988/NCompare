@@ -105,6 +105,9 @@ def build_spk(info_text, package_tgz, out):
     with tarfile.open(out, "w", format=tarfile.USTAR_FORMAT) as t:
         add(t, info_path, "INFO")
         add(t, package_tgz, "package.tgz")
+        # DSM 7 的 Package Center 从 SPK 根目录读取图标
+        for name in ("PACKAGE_ICON.PNG", "PACKAGE_ICON_256.PNG"):
+            add(t, os.path.join(SRC, name), name)
         for entry in ("conf", "scripts"):
             add(t, os.path.join(SRC, entry), entry)
     os.remove(info_path)
