@@ -26,7 +26,7 @@
 
 1. DSM → 套件中心 → 右上角「手动安装」→ 选择刚构建生成的 `NCompare_*.spk`。
 2. 安装时会出现「第三方 / 未经验证」的警告，确认继续即可。DSM 7 已移除「信任级别 / 任何发行者」设置，找不到该选项是正常的。
-3. 安装完成后在套件中心点「打开」，或直接访问 `http://<NAS 地址>:8899/index.html`。
+3. 安装完成后在套件中心点「打开」，会在 DSM 桌面窗口中打开；也可以直接访问 `http://<NAS 地址>:8899/index.html`。
 
 升级安装覆盖旧版时，DSM 会自动停旧服务、装新版本；版本号需比已装版本大——发版前先修改 `spk/src/INFO` 的 `version`，再重新构建。
 
@@ -36,6 +36,15 @@
 - 服务启动时探测 Python3（`/usr/local/bin/python3`、`/var/packages/Python3/target/bin/python3` 等）；找不到时退化为 busybox `nc` 静态兜底，此时页面自动进入「本地文件模式」，只能比较浏览器本地文件。
 - 允许访问的根目录：`/volume1` ~ `/volume4`、`/volumeUSB1` ~ `/volumeUSB4`（存在即启用）。可用环境变量 `NCOMPARE_ROOTS`（冒号分隔）覆盖，便于本机调试。
 - 停止/启动/卸载走套件中心，日志在 `/var/packages/ncompare/var/server.log`。
+
+## DSM 桌面应用
+
+安装并启动套件后，DSM 主菜单/桌面会出现 NCompare 图标，点击会在 DSM 窗口内打开；套件中心的「打开」也走桌面应用。
+
+- 桌面应用加载包内的 `ui/index.html`，页面通过 `ui/api.cgi` 同源代理调用本机 8899 服务，所以用 **HTTPS** 访问 DSM 也能正常使用。
+- 直接访问 `http://<NAS 地址>:8899/index.html` 仍然可用。
+- 代理需要 Python3；没有 Python3 时桌面应用会退化为「本地文件模式」。
+- 首次安装/升级后如果桌面没有出现图标，刷新 DSM 或重新登录。
 
 ## 共享文件夹权限
 
@@ -103,7 +112,7 @@ web/
 
 spk/
 ├── build.sh                # 打包入口
-├── build.py                # 收集 web/ 与 bin/，生成 package.tgz 和外层 SPK
+├── build.py                # 收集 web/、ui/ 与 bin/，生成 package.tgz 和外层 SPK
 ├── verify_spk.py           # 只读校验 SPK 结构
 └── src/
     ├── INFO                # 套件元数据（包名、版本、端口、描述）
@@ -119,12 +128,18 @@ spk/
     │   ├── preupgrade
     │   ├── postupgrade
     │   └── start-stop-status
+    ├── ui/
+    │   ├── config          # DSM 桌面应用注册
+    │   ├── ncompare.js     # ExtJS AppWindow
+    │   ├── api.cgi         # CGI 入口（代理到 8899）
+    │   ├── api_proxy.py    # CGI 代理实现
+    │   └── images/         # 桌面图标
     └── pkg/
         └── bin/
             ├── server.py   # 静态服务 + /api（目录/文本/哈希）
             └── serve-nc.sh # 无 Python 时的兜底
 ```
 
-构建时 `web/` 和 `spk/src/pkg/bin/` 会被收集成 `package.tgz` 里的 `web/` 与 `bin/`，源码目录不产生中间文件。
+构建时 `web/`、`spk/src/ui/` 和 `spk/src/pkg/bin/` 会被收集成 `package.tgz` 里的 `web/`、`ui/` 与 `bin/`；`ui/index.html` 从 `web/index.html` 复制生成，源码目录不产生中间文件。
 
 注意：DSM 的升级路径会调用 `scripts/` 下的 `preinst`、`preupgrade`、`postupgrade` 等脚本。即使没有额外逻辑也要保留这些空脚本，否则在已安装旧版的情况下覆盖安装可能报「套件文件格式不正确」。

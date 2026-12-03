@@ -9,7 +9,7 @@ ROOT=$(cd "$(dirname "$0")" && pwd)
 SRC="$ROOT/src"
 
 echo "== 设置执行权限"
-chmod 755 "$SRC/scripts/"* "$SRC/pkg/bin/server.py" "$SRC/pkg/bin/serve-nc.sh"
+chmod 755 "$SRC/scripts/"* "$SRC/pkg/bin/server.py" "$SRC/pkg/bin/serve-nc.sh" "$SRC/ui/api.cgi"
 
 echo "== 打包（USTAR，剔除 macOS 元数据）"
 python3 "$ROOT/build.py"

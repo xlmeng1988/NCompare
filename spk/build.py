@@ -64,15 +64,18 @@ def md5_of(path):
 
 
 def stage_payload(stage):
-    """把 package.tgz 的内容收集到临时目录：bin/ 来自 src/pkg/bin，web/ 来自根目录 web/。"""
+    """把 package.tgz 的内容收集到临时目录：bin、web、ui。"""
     shutil.copytree(os.path.join(SRC, "pkg", "bin"), os.path.join(stage, "bin"),
                     ignore=STAGE_IGNORE)
     shutil.copytree(WEB_SRC, os.path.join(stage, "web"), ignore=STAGE_IGNORE)
+    ui_stage = os.path.join(stage, "ui")
+    shutil.copytree(os.path.join(SRC, "ui"), ui_stage, ignore=STAGE_IGNORE)
+    shutil.copy2(os.path.join(WEB_SRC, "index.html"), os.path.join(ui_stage, "index.html"))
 
 
 def build_package_tgz(dest, stage):
     with tarfile.open(dest, "w:gz", format=tarfile.USTAR_FORMAT) as t:
-        for entry in ("bin", "web"):
+        for entry in ("bin", "web", "ui"):
             add(t, os.path.join(stage, entry), entry)
 
 

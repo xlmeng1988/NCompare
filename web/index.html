@@ -610,8 +610,12 @@ function splitLines(text){
 }
 
 /* ================= API ================= */
+var IN_DSM_UI = window.location.pathname.indexOf('/webman/3rdparty/') === 0;
+function apiUrl(url){
+  return IN_DSM_UI ? ('api.cgi?p=' + encodeURIComponent(url)) : url;
+}
 function apiGet(url){
-  return fetch(url, {cache:'no-store', credentials:'same-origin'}).then(function(r){
+  return fetch(apiUrl(url), {cache:'no-store', credentials:'same-origin'}).then(function(r){
     return r.json();
   });
 }
@@ -1645,7 +1649,7 @@ async function saveSettings(){
   $('setMsg').textContent = '保存中…';
   try{
     if(nas){
-      var r = await fetch('/api/config', {
+      var r = await fetch(apiUrl('/api/config'), {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-NCompare-Config': '1'},
         credentials: 'same-origin',

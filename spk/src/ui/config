@@ -1,0 +1,25 @@
+{
+  "ncompare.js": {
+    "xlmeng.ncompare": {
+      "type": "app",
+      "title": "NCompare",
+      "desc": "NAS 文件比较工具",
+      "appWindow": "xlmeng.ncompare.MainWindow",
+      "depend": [
+        "xlmeng.ncompare.MainWindow"
+      ],
+      "allUsers": true,
+      "allowMultiInstance": false,
+      "hidden": false,
+      "icon": "images/icon_256.png"
+    },
+    "xlmeng.ncompare.MainWindow": {
+      "type": "lib",
+      "title": "NCompare",
+      "desc": "NAS 文件比较工具",
+      "icon": "images/icon_256.png",
+      "width": 1200,
+      "height": 800
+    }
+  }
+}
