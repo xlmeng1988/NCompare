@@ -1,5 +1,5 @@
 package="ncompare"
-version="1.2.0-0001"
+version="1.2.0-0002"
 os_min_ver="7.0-40000"
 arch="x86_64"
 dsmuidir="ui"
